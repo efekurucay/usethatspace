@@ -5,6 +5,21 @@ import { templates } from '../web/editors/templates.js';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const site = 'https://space.example.org';
 
+async function captureClipboard(page: Page) {
+  await page.addInitScript(() => {
+    let clipboard = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          clipboard = text;
+        },
+        readText: async () => clipboard,
+      },
+    });
+  });
+  return () => page.evaluate(() => navigator.clipboard.readText());
+}
+
 async function desktop(page: Page, started = false) {
   const settings = { started, servers: [] as string[], mcp: { command: 'space-test', args: ['--stdio'] } };
   const opened: string[] = [];
@@ -49,6 +64,8 @@ test('desktop remembers the local choice, manages origins and opens a local ID',
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Where would you like to work?' })).toBeVisible();
   await button(page, 'Connect to a server').click();
+  await expect(page.getByLabel('Server URL')).toBeHidden();
+  await page.getByText('I have a server URL', { exact: true }).click();
   await page.getByLabel('Server URL').fill(site + '/unexpected');
   await button(page, 'Save and open').click();
   await expect(page.getByRole('alert')).toBeVisible();
@@ -69,12 +86,105 @@ test('desktop remembers the local choice, manages origins and opens a local ID',
   await expect(button(page, 'Remove ' + site)).toHaveCount(0);
   await button(page, 'Close').click();
   await button(page, 'Connect an agent').click();
-  await expect(page.getByRole('dialog')).toContainText('space-test');
+  await expect(button(page, 'Copy setup prompt')).toBeVisible();
   await button(page, 'Close').click();
   await button(page, 'Open by ID').click();
   await page.getByLabel('Artifact ID or local link').fill('usethatspace://local/a/' + id);
   await button(page, 'Open artifact').click();
   await expect(page.getByLabel('Artifact title')).toHaveValue('Desktop example');
+});
+
+test('self-hosting guidance copies a private setup plan without connecting or uploading', async ({
+  page,
+}) => {
+  const { settings, opened } = await desktop(page);
+  const clipboard = await captureClipboard(page);
+  await page.goto('/');
+  await button(page, 'Connect to a server').click();
+  await button(page, 'Copy setup prompt').click();
+  await expect(button(page, 'Prompt copied')).toBeVisible();
+  const prompt = await clipboard();
+  for (const term of [
+    'github.com/efekurucay/usethatspace',
+    'Docker',
+    'Cloudflare Workers',
+    'approval',
+    'Never upload',
+    '/healthz',
+    'bare server URL',
+  ])
+    expect(prompt).toContain(term);
+  expect(prompt).not.toMatch(/space-test|Desktop example|notes\.csv|127\.0\.0\.1/);
+  await page.getByText('Preview prompt', { exact: true }).click();
+  await expect(page.locator('.prompt-preview pre')).toHaveText(prompt);
+  expect(opened).toEqual([]);
+  expect(settings.servers).toEqual([]);
+  expect(settings.started).toBe(false);
+});
+
+test('local prompt and manual configuration target the same installation with no extra environment', async ({
+  page,
+}) => {
+  const { settings } = await desktop(page, true);
+  const clipboard = await captureClipboard(page);
+  const env = { ELECTRON_RUN_AS_NODE: '1', UTS_LOCAL_DIR: '/Local Space/Workspace' };
+  Object.assign(settings.mcp, { env: { ...env, UNRELATED_TOKEN: 'private-test-key' } });
+  await page.goto('/');
+  await button(page, 'Connect an agent').click();
+  await expect(page.locator('.mcp-config')).toBeHidden();
+  await button(page, 'Copy setup prompt').click();
+  const prompt = await clipboard();
+  expect(prompt).toContain('MCP stdio');
+  expect(prompt).toContain('artifact_guide');
+  expect(prompt).not.toMatch(/private-test-key|UNRELATED_TOKEN|\/mcp\b|Desktop example/);
+  await page.getByText('MCP configuration', { exact: true }).click();
+  await button(page, 'Copy configuration').click();
+  const raw = await clipboard();
+  expect(prompt.endsWith(raw)).toBeTruthy();
+  expect(JSON.parse(raw)).toEqual({ mcpServers: { space: { ...settings.mcp, env } } });
+});
+
+test('hosted setup shares only the MCP endpoint and offers separate manual controls', async ({
+  page,
+  baseURL,
+}) => {
+  const clipboard = await captureClipboard(page);
+  await page.request.post('/api/login', { data: { token: process.env.UTS_TEST_TOKEN } });
+  await page.goto('/?token=private-test-key#private-fragment');
+  await button(page, 'Connect an agent').click();
+  await button(page, 'Copy setup prompt').click();
+  const prompt = await clipboard();
+  for (const term of [baseURL + '/mcp', 'Streamable HTTP', 'secret store', 'artifact_guide', 'review access'])
+    expect(prompt).toContain(term);
+  expect(prompt).not.toContain(process.env.UTS_TEST_TOKEN!);
+  expect(prompt).not.toMatch(/private-test-key|private-fragment|UTS_LOCAL_DIR|mcpServers/);
+  await page.getByText('MCP connection details', { exact: true }).click();
+  await button(page, 'Copy URL').click();
+  expect(await clipboard()).toBe(baseURL + '/mcp');
+  await page.getByText('Try a first prompt', { exact: true }).click();
+  await button(page, 'Copy prompt').click();
+  expect(await clipboard()).toContain('Markdown project brief');
+});
+
+test('setup still offers selectable prompt text when clipboard access is blocked', async ({ page }) => {
+  await desktop(page, true);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+  await page.goto('/');
+  await button(page, 'Connect an agent').click();
+  await button(page, 'Copy setup prompt').click();
+  const manual = page.getByRole('dialog', { name: 'Copy manually' }).locator('textarea');
+  await expect(manual).toHaveValue(/space-test/);
+  expect(
+    await manual.evaluate(
+      (el) =>
+        el instanceof HTMLTextAreaElement &&
+        el.readOnly &&
+        el.selectionStart === 0 &&
+        el.selectionEnd === el.value.length,
+    ),
+  ).toBeTruthy();
+  await page.keyboard.press('Escape');
+  await expect(button(page, 'Copy setup prompt')).toBeVisible();
 });
 
 test('desktop reviews saved files and asks before sending, updating or revoking a revision', async ({

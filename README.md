@@ -25,9 +25,11 @@ Open a [successful main build](https://github.com/efekurucay/usethatspace/action
 - **Windows** — Run Use That Space.exe with its companion files in place.
 - **Linux** — Launch the Use That Space executable from the extracted folder. Keep Chromium sandboxing enabled.
 
-Choose **On this device** to work offline. The packaged app includes its own runtime. Click **Connect an agent** to copy the stdio configuration. Move the app into its permanent location before copying. Choose **Open by ID** to open a local link from an agent.
+Choose **On this device** to work offline. The packaged app includes its own runtime. Move the app into its permanent location. Choose **Connect an agent → Copy setup prompt** and paste it into a trusted coding agent on this device. It includes the local launch paths. Expand **MCP configuration** to copy just the JSON. Choose **Open by ID** to open a local link from an agent.
 
-Choose **Connect to a server** to save a server address. Sign in there separately. To send local work, choose **Publish** on a saved artifact, review the destination and every file, and confirm. Set an optional password and expiration. This creates a separate hosted copy and a read-only link. Edit the access settings in place without changing the URL. Copy the URL immediately. Updates and revocation require explicit confirmation. The hosted copy remains after revocation. See [publication details](wiki/modules/publication.md).
+Choose **Connect to a server → Copy setup prompt** to plan and set up a private server with your coding agent. Review the hosting choice, cost and destination together. Once ready, select **I have a server URL**, paste the server address and sign in separately.
+
+To send local work, choose **Publish** on a saved artifact, review the destination and every file, and confirm. Set an optional password and expiration. This creates a separate hosted copy and a read-only link. Edit the access settings in place without changing the URL. Copy the URL immediately. Updates and revocation require explicit confirmation. The hosted copy remains after revocation. See [publication details](wiki/modules/publication.md).
 
 ![The empty library with ten starter templates](docs/library.png)
 
@@ -65,6 +67,8 @@ Compose binds the host's loopback address and uses a named volume. **Local Node 
 - Use **Export ZIP** to keep the source files. Use a [database backup](wiki/modules/backup.md) to preserve the whole workspace.
 
 ## Connect a coding agent
+
+Open **Connect an agent** in the library you want to use. **Preview prompt** shows the exact text before you copy it. The setup prompt asks your agent to reuse a matching connection and test it with `artifact_guide` without opening your work. A hosted prompt includes the server endpoint. Enter agent credentials only through a secret store.
 
 For a local desktop workspace, use [local MCP](wiki/modules/local-mcp.md). For a self-hosted instance, point a Streamable HTTP MCP client at `http://127.0.0.1:8787/mcp`. Provide the separate `UTS_AGENT_DEFAULT` value through the client's secret store as a bearer credential. The owner token is never needed by an agent. Full agent keys can read and edit the artifact library. [Reviewer keys](wiki/modules/agents.md#review-one-space) restrict a hosted client to the active revisions of one space. Neither can manage shared links or read private app data through MCP.
 

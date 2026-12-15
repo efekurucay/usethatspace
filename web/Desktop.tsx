@@ -19,14 +19,16 @@ import {
   Server,
   Trash2,
 } from 'lucide-react';
-import { Brand, Copy, Modal, Notice, reason, request } from './ui.js';
+import type { DesktopHost } from '../src/desktop.js';
+import { ServerSetup } from './AgentSetup.js';
+import { Brand, Modal, Notice, reason, request } from './ui.js';
 import './desktop.css';
 
 type Config = {
   started: boolean;
   servers: string[];
   dataDir?: string;
-  mcp: { command: string; args: string[]; env?: Record<string, string> };
+  mcp: DesktopHost['mcp'];
 };
 
 const DesktopContext = createContext<{ config: Config; update: (next: Config) => void } | null>(null);
@@ -156,7 +158,7 @@ function Welcome() {
               Connect to a server
               <ArrowRight size={18} />
             </strong>
-            <span>Open a self-hosted library, work across devices and share links.</span>
+            <span>Set up your own server with an agent or connect to one you already run.</span>
           </button>
         </div>
         <Notice message={error} />
@@ -225,29 +227,28 @@ export function Servers({ adding, close }: { adding: boolean; close: () => void 
       <div className="form-stack">
         <Notice message={error} />
         {form ? (
-          <form className="form-stack" onSubmit={submit}>
-            <label className="field">
-              Server URL
-              <input
-                required
-                type="url"
-                data-focus
-                name="origin"
-                autoComplete="off"
-                placeholder="https://space.example.org"
-                disabled={busy}
-              />
-              <small>Use HTTPS or a loopback address. Never enter a token here.</small>
-            </label>
-            <div className="disclosure">
-              Only connect to servers you trust. Sign in when the new window opens. Local artifacts stay on
-              this device.
-            </div>
-            <button className="btn primary" disabled={busy}>
-              Save and open
-              <ArrowUpRight size={16} />
-            </button>
-          </form>
+          <ServerSetup>
+            <form className="form-stack" onSubmit={submit}>
+              <label className="field">
+                Server URL
+                <input
+                  required
+                  type="url"
+                  name="origin"
+                  autoComplete="off"
+                  placeholder="https://space.example.org"
+                  disabled={busy}
+                />
+                <small>
+                  Use a trusted HTTPS or loopback address. Enter your token only after the server opens.
+                </small>
+              </label>
+              <button className="btn primary" disabled={busy}>
+                Save and open
+                <ArrowUpRight size={16} />
+              </button>
+            </form>
+          </ServerSetup>
         ) : (
           <>
             {config.started && (
@@ -399,26 +400,5 @@ export function OpenById({ onOpen }: { onOpen: (id: string) => void }) {
         </Modal>
       )}
     </>
-  );
-}
-
-export function LocalConnection({ close }: { close: () => void }) {
-  const { config } = useDesktop()!;
-  const snippet = JSON.stringify({ mcpServers: { space: config.mcp } }, null, 2);
-  return (
-    <Modal title="Connect an agent" onClose={close}>
-      <div className="form-stack connection">
-        <p>
-          Add this stdio server to a trusted MCP client on this device. It can access your library even when
-          the desktop app is closed.
-        </p>
-        <pre className="mcp-config">{snippet}</pre>
-        <Copy text={snippet} label="Copy configuration" />
-        <div className="disclosure">
-          The agent can read and edit your whole local library, including archived artifacts. Only you can
-          publish.
-        </div>
-      </div>
-    </Modal>
   );
 }

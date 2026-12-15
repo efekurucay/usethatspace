@@ -52,7 +52,7 @@ export function Notice({ message, onClose }: { message: string; onClose?: () => 
   );
 }
 
-export function Copy({ text, label }: { text: string; label: string }) {
+export function Copy({ text, label, primary = false }: { text: string; label: string; primary?: boolean }) {
   const [manual, setManual] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -64,7 +64,9 @@ export function Copy({ text, label }: { text: string; label: string }) {
     <>
       <button
         type="button"
-        className="btn"
+        className={primary ? 'btn primary' : 'btn'}
+        data-focus={primary || undefined}
+        aria-live="polite"
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(text);
@@ -75,7 +77,7 @@ export function Copy({ text, label }: { text: string; label: string }) {
         }}
       >
         {copied ? <Check size={15} /> : <Clipboard size={15} />}
-        {copied ? 'Copied' : label}
+        {copied ? (primary ? 'Prompt copied' : 'Copied') : label}
       </button>
       {manual && (
         <Modal title="Copy manually" onClose={() => setManual(false)}>
@@ -121,6 +123,7 @@ export function Modal({
       aria-label={title}
       ref={dialog}
       onCancel={(e) => {
+        e.stopPropagation();
         e.preventDefault();
         onClose();
       }}

@@ -22,8 +22,9 @@ import {
 } from 'lucide-react';
 import { kinds, type Artifact, type Draft, type Info, type Kind } from '../src/model.js';
 import { templates } from './editors/index.js';
-import { Age, Brand, Copy, Modal, Notice, reason, request, root } from './ui.js';
-import { WorkspaceSwitch, OpenById, LocalConnection, useDesktop } from './Desktop.js';
+import { Age, Brand, Modal, Notice, reason, request, root } from './ui.js';
+import { AgentConnection } from './AgentSetup.js';
+import { WorkspaceSwitch, OpenById, useDesktop } from './Desktop.js';
 import { Artwork, FormatIcon, formats } from './artwork.js';
 
 const sections = [
@@ -34,36 +35,6 @@ const sections = [
 ] as const;
 
 type View = (typeof sections)[number]['name'] | 'Space';
-
-function Connection({ close }: { close: () => void }) {
-  const endpoint = location.origin + '/mcp';
-  const prompt =
-    'Use the artifact tools to create a Markdown project brief in my Personal space. Include goals, open questions and next steps. Give me the private URL.';
-  return (
-    <Modal title="Connect an agent" onClose={close}>
-      <div className="form-stack connection">
-        <p>Add a Streamable HTTP server to your agent’s MCP settings. Use an address your agent can reach.</p>
-        <div className="endpoint">
-          <code>{endpoint}</code>
-          <Copy text={endpoint} label="Copy URL" />
-        </div>
-        <p>
-          Use your agent’s secret store to set the bearer token. The setup command creates an agent key called{' '}
-          <code>UTS_AGENT_DEFAULT</code>. Keep the owner token private.
-        </p>
-        <p>
-          Only connect trusted agents. Each can read and edit this workspace, including archived artifacts.
-          Sharing stays under your control.
-        </p>
-        <div className="disclosure">
-          <strong>Try this prompt</strong>
-          <p>{prompt}</p>
-          <Copy text={prompt} label="Copy prompt" />
-        </div>
-      </div>
-    </Modal>
-  );
-}
 
 function Create({
   kind,
@@ -608,12 +579,7 @@ export function Library({
           open={onOpen}
         />
       )}
-      {connection &&
-        (desktop ? (
-          <LocalConnection close={() => setConnection(false)} />
-        ) : (
-          <Connection close={() => setConnection(false)} />
-        ))}
+      {connection && <AgentConnection local={desktop?.config.mcp} close={() => setConnection(false)} />}
     </div>
   );
 }

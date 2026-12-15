@@ -105,6 +105,8 @@ async function run(link) {
     assert.equal((await fetch(localOrigin + '/api/artifacts')).status, 401);
     assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
     await button(page, 'Connect to a server').click();
+    await expect(button(page, 'Copy setup prompt')).toBeVisible();
+    await page.getByText('I have a server URL', { exact: true }).click();
     await page.getByLabel('Server URL').fill(origin);
     const opening = app.waitForEvent('window', { timeout: 10000 });
     await button(page, 'Save and open').click();
@@ -116,7 +118,12 @@ async function run(link) {
     await page.bringToFront();
     await button(page, 'On this device').click();
     await button(page, 'Connect an agent').click();
-    const snippet = JSON.parse(await page.locator('.mcp-config').innerText());
+    await page.getByText('Preview prompt', { exact: true }).click();
+    const prompt = await page.locator('.prompt-preview pre').innerText();
+    await page.getByText('MCP configuration', { exact: true }).click();
+    const raw = await page.locator('.mcp-config').innerText();
+    assert(prompt.endsWith(raw));
+    const snippet = JSON.parse(raw);
     assert.deepEqual(snippet.mcpServers.space, config);
     await button(page, 'Close').click();
     await button(page, 'Open by ID').click();

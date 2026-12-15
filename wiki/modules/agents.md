@@ -4,6 +4,12 @@ For a desktop library, use [direct local stdio](local-mcp.md). This page describ
 
 The [MCP server](../../src/tools.ts) runs in the workspace process. It uses the SDK's stateless [Streamable HTTP transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) with JSON responses. Clients discover tools through the protocol. There is no requirement to load a plugin or maintain an interactive chat session.
 
+## Set up from the library
+
+In **Connect an agent**, choose **Preview prompt** to review the instructions and **Copy setup prompt** to give them to a trusted coding agent. The [hosted prompt](../../web/AgentSetup.tsx) uses the current origin plus `/mcp`. It excludes query parameters, fragments and credentials. Configure a review key or a full agent key through the client's secret store. **MCP connection details** offers the endpoint separately. A loopback address works only when the client can reach that host.
+
+The [desktop prompt](desktop-ui.md) includes the installed command and local paths. Both prompts ask the agent to reuse matching connections, preserve unrelated settings and call `artifact_guide` for `docs` without accessing artifact content. Copying alone does not register a client. **Try a first prompt** copies a separate example for after setup.
+
 ## Credentials
 
 Use a random 32-byte secret per trusted client. The server reads environment variables beginning with `UTS_AGENT_`. For example, `UTS_AGENT_RESEARCHER` signs changes as `researcher`. Start or restart the service to load keys. Remove a key and restart to revoke it. The setup command creates an agent named `default`.

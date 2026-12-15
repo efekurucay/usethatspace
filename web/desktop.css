@@ -2,6 +2,9 @@
   width: min(100%, 680px);
   text-align: center;
 }
+.desktop-welcome .modal {
+  text-align: left;
+}
 .desktop-welcome h1 {
   margin: 26px 0 6px;
   font-size: clamp(26px, 4.3vw, 35px);
@@ -10,7 +13,7 @@
   letter-spacing: -1.25px;
   text-wrap: balance;
 }
-.desktop-welcome p {
+.desktop-welcome > section > p {
   margin: 12px auto 0;
   color: var(--muted);
   font-size: 15px;
@@ -113,6 +116,82 @@
 .server-open:hover svg {
   color: var(--accent);
 }
+.setup-prompt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.setup-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 560;
+  color: #384cbf;
+  overflow-wrap: anywhere;
+}
+.setup-heading svg {
+  flex: none;
+}
+.setup-prompt p {
+  margin: 0;
+}
+.setup-prompt .btn {
+  min-height: 40px;
+  margin-top: 3px;
+}
+.setup-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 12px;
+  background: #f2f5ff;
+  border-radius: 9px;
+  font-size: 12.5px;
+  color: #38457e;
+}
+.setup-note svg {
+  flex: none;
+  margin-top: 1px;
+}
+.manual-setup,
+.prompt-preview {
+  font-size: 13px;
+}
+.manual-setup {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.manual-setup > summary,
+.prompt-preview > summary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 500;
+  list-style: none;
+}
+.manual-setup > summary {
+  justify-content: space-between;
+  min-height: 24px;
+}
+.prompt-preview > summary {
+  color: var(--muted);
+  width: fit-content;
+  margin: 0 auto;
+}
+.manual-setup > summary:hover,
+.prompt-preview > summary:hover {
+  color: var(--accent);
+}
+.manual-setup > summary::-webkit-details-marker,
+.prompt-preview > summary::-webkit-details-marker {
+  display: none;
+}
+.manual-setup[open] > summary svg,
+.prompt-preview[open] > summary svg {
+  transform: rotate(180deg);
+}
+.prompt-preview pre,
 .mcp-config {
   margin: 0;
   font: 12px/1.6 var(--mono);
@@ -122,9 +201,18 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 10px;
-  max-height: 40vh;
+  max-height: min(220px, 30vh);
   overflow: auto;
   user-select: all;
+}
+.prompt-preview pre {
+  font: inherit;
+  line-height: 1.5;
+  max-height: min(240px, 32vh);
+}
+.manual-setup > .form-stack,
+.prompt-preview > pre {
+  margin-top: 12px;
 }
 .publishing {
   overflow-wrap: anywhere;
