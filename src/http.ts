@@ -8,6 +8,7 @@ import { digest, equal, passwordHash, secret, Sessions } from './access.js';
 import { draftSchema, noteSchema, patchSchema, querySchema, revision } from './validate.js';
 import { unpack, MAX_BUNDLE_BYTES } from './import.js';
 import { bundle } from './export.js';
+import { routePublication } from './publication.js';
 import { tools } from './tools.js';
 import { frame, framePolicy } from './frame.js';
 
@@ -15,6 +16,7 @@ export interface Config {
   origin: string;
   owner: string;
   agents: Record<string, string>;
+  desktop?: (path: string, method: string, input: unknown) => Promise<unknown>;
 }
 
 async function bytes(req: IncomingMessage, capacity: number) {
@@ -115,10 +117,16 @@ export function application(store: Library, config: Config) {
     try {
       const method = req.method;
       const { pathname: path, searchParams } = new URL(req.url ?? '/', url);
-      if (req.headers.host !== url.host || (req.headers.origin && req.headers.origin !== url.origin))
+      const local = config.desktop;
+      const host = local ? '127.0.0.1:' + req.socket.localPort : url.host;
+      const origin = local ? 'http://' + host : url.origin;
+      if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== origin))
         throw new Problem(403, 'Unexpected host or origin');
       if (method === 'GET' && path === '/healthz') return json({ ok: true });
+      if (local && !equal(req.headers.authorization ?? '', 'Bearer ' + config.owner))
+        throw new Problem(401, 'Desktop session required');
       if (path === '/mcp') {
+        if (local) throw notFound();
         const agent = entries.find(([, key]) => equal(req.headers.authorization ?? '', 'Bearer ' + key))?.[0];
         if (!agent) throw new Problem(401, 'Invalid agent credential');
         if (method !== 'POST') {
@@ -146,6 +154,14 @@ export function application(store: Library, config: Config) {
       if (!path.startsWith('/api/')) {
         if (method !== 'GET') throw notFound();
         return await ui(res, path);
+      }
+      if (local) {
+        if (method === 'GET' && path === '/api/session') return json({ authenticated: true, desktop: true });
+        if (method !== 'GET' && req.headers.origin !== origin)
+          throw new Problem(403, 'Missing desktop origin');
+        if (path === '/api/desktop' || path.startsWith('/api/desktop/'))
+          return json(await local(path, method ?? '', method === 'GET' ? null : await body(req, 4096)));
+        if (!path.startsWith('/api/artifacts') && path !== '/api/import') throw notFound();
       }
       const cookie = req.headers.cookie;
       if (method === 'GET' && path === '/api/session')
@@ -179,7 +195,12 @@ export function application(store: Library, config: Config) {
           archived: false,
         });
       }
-      if (!sessions.active(cookie)) throw new Problem(401, 'Sign in required');
+      if (!local && !sessions.active(cookie)) throw new Problem(401, 'Sign in required');
+      const publication = path.match(/^\/api\/publications\/([a-f0-9]{64})$/);
+      if (!local && publication) {
+        const input = method === 'GET' ? null : await body(req);
+        return json(routePublication(store, publication[1], method ?? '', input));
+      }
       if (method === 'POST' && path === '/api/logout') {
         await body(req);
         res.setHeader('Set-Cookie', sessions.logout(cookie));
@@ -258,7 +279,7 @@ export function application(store: Library, config: Config) {
             ),
           );
       }
-      if (action === 'shares') {
+      if (action === 'shares' && !local) {
         if (!item && method === 'GET') return json(store.shares(id));
         if (!item && method === 'POST') {
           const { rev, password, expiresAt } = shareSchema.parse(await body(req));

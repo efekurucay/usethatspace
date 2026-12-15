@@ -1,0 +1,14 @@
+{
+  "name": "usethatspace-desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p tsconfig.json --noEmit",
+    "compile": "tsc -p tsconfig.json",
+    "package": "npm run compile && node package.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.7.0"
+  }
+}

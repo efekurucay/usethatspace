@@ -2,6 +2,10 @@
 
 | Path | Responsibility |
 | --- | --- |
+| desktop/ | Electron windows, session isolation, native packaging and packaged tests |
+| src/desktop.ts | Local workspace settings and outbound publication |
+| src/local-data.ts and src/local-mcp.ts | OS data location and direct stdio agent access |
+| src/publication.ts | Authenticated hosted publication contract |
 | src/model.ts | Shared artifact, revision, comment, grant and persistence contracts |
 | src/ | TypeScript server, transport boundaries and persistence |
 | web/ | Browser application and isolated HTML preview |
@@ -17,7 +21,10 @@ The production build compiles server modules into dist/ and browser assets into 
 
 ```mermaid
 flowchart TD
-    A[Agent] -->|MCP| B[HTTP server]
+    A[Agent] -->|Local stdio| L[Device store]
+    N[Desktop window] -->|Private loopback| L
+    N -->|Explicit publish via host| B
+    A -->|Hosted MCP| B[HTTP server]
     S[Stdio client] --> T[Stdio adapter] -->|MCP| B
     H[Owner browser] -->|Session| B
     V[Reader] -->|Share token| B

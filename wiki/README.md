@@ -1,6 +1,6 @@
 # Use That Space engineering wiki
 
-Use That Space is a self-hosted library of editable work shared by a person and their coding agents. A workspace is one installation. A space groups artifacts. An artifact is one revisioned bundle of open files. A share points at an explicitly selected revision.
+Use That Space is a local or self-hosted library of editable work shared by a person and their coding agents. A workspace is one installation. A space groups artifacts. An artifact is one revisioned bundle of open files. A share points at an explicitly selected revision.
 
 ## Start here
 
@@ -15,11 +15,16 @@ Use That Space is a self-hosted library of editable work shared by a person and 
 - [Research and capability map](research.md)
 - [Delivery plan and verification gates](roadmap.md)
 - [ADR-001 Single owner, self-hosted workspace](decisions/ADR-001-workspace.md)
+- [ADR-002 Desktop and server boundaries](decisions/ADR-002-desktop.md)
 
 ## Module contracts
 
 | Module | Read when working on |
 | --- | --- |
+| [Desktop runtime](modules/desktop.md) | Native packaging, device identity, process lifetime and verification |
+| [Desktop workspace](modules/desktop-ui.md) | Local setup, server windows and publication controls |
+| [Local MCP](modules/local-mcp.md) | Offline agent configuration and data directories |
+| [Publication](modules/publication.md) | Publishing a reviewed desktop snapshot and revoking a link |
 | [Browser workspace](modules/workspace.md) | Navigation, stale drafts, templates, history and sharing |
 | [Editors](modules/editors.md) | Formats, syntax, rendering limits and interaction |
 | [Agents](modules/agents.md) | MCP, stdio, agent identity, handoff and inbox |

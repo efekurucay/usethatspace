@@ -1,12 +1,37 @@
 # Use That Space
 
-A self-hosted workspace for one person and their coding agents. Start a report with one agent, refine it in the browser and pick it up from a different client. Share a reviewed revision while keeping later edits private.
+An offline desktop app and self-hosted workspace for one person and their coding agents. Start a report with one agent, refine it in the browser and pick it up from a different client. Share a reviewed revision while keeping later edits private.
 
-![The empty library with ten starter templates](docs/library.png)
+![Choose a local workspace or a server](docs/desktop.png)
 
 **Early access.** One installation is one trust domain. Use it with trusted collaborators and tools. You own the database and can export the open files in each revision. There is no required model, AI account, external database or cloud service.
 
-## Run locally
+## Choose where your work lives
+
+| | On this device | Self-hosted |
+| --- | --- | --- |
+| Open | Desktop app, no sign-in | Browser or a separate desktop window |
+| Storage | SQLite under your OS user account | SQLite on your server |
+| Agent access | Local stdio, even when the window is closed | Authenticated HTTP MCP or stdio relay |
+| Sharing | Explicitly publish one saved snapshot to a connected server | Share a reviewed revision, optionally with a password and expiration |
+
+These are independent libraries. There is no automatic upload, background sync or account service. Each uses the same editors and revision checks. Connect only to servers you trust.
+
+### Desktop
+
+Open a [successful main build](https://github.com/efekurucay/usethatspace/actions/workflows/ci.yml) and download the archive for your platform in its Artifacts section. GitHub may require sign-in for CI downloads. Extract the complete archive. These are development builds with no publisher certificate or notarization. See [building from source](wiki/modules/desktop.md) if your OS blocks a downloaded build.
+
+- **macOS** — Move Use That Space.app to Applications. The bundle has an ad hoc signature.
+- **Windows** — Run Use That Space.exe with its companion files in place.
+- **Linux** — Launch the Use That Space executable from the extracted folder. Keep Chromium sandboxing enabled.
+
+Choose **On this device** to work offline. The packaged app includes its own runtime. Click **Connect an agent** to copy the stdio configuration. Move the app into its permanent location before copying. Choose **Open by ID** to open a local link from an agent.
+
+Choose **Connect to a server** to save a server address. Sign in there separately. To send local work, choose **Publish** on a saved artifact, review the destination and every file, and confirm. This creates a hosted copy and a read-only link without a password or expiry. Copy the URL immediately. Updates and revocation require explicit confirmation. The hosted copy remains after revocation. See [publication details](wiki/modules/publication.md).
+
+![The empty library with ten starter templates](docs/library.png)
+
+## Run the web server
 
 Use Node.js 22.18+ with npm. The server uses the built-in experimental SQLite module. Run the following from the repository root.
 
@@ -41,7 +66,7 @@ Compose binds the host's loopback address and uses a named volume. **Local Node 
 
 ## Connect a coding agent
 
-Point a Streamable HTTP MCP client at `http://127.0.0.1:8787/mcp`. Provide the separate `UTS_AGENT_DEFAULT` value through the client's secret store as a bearer credential. The owner token is never needed by an agent. Agent keys can read and edit the whole workspace. They cannot create or change shared links.
+For a local desktop workspace, use [local MCP](wiki/modules/local-mcp.md). For a self-hosted instance, point a Streamable HTTP MCP client at `http://127.0.0.1:8787/mcp`. Provide the separate `UTS_AGENT_DEFAULT` value through the client's secret store as a bearer credential. The owner token is never needed by an agent. Agent keys can read and edit the whole workspace. They cannot create or change shared links.
 
 Try asking a connected agent:
 
@@ -78,6 +103,8 @@ npm run build
 npx playwright install chromium
 npm run e2e
 ```
+
+For the desktop target, also run `npm --prefix desktop ci`, `npm run desktop:build` and `npm run desktop:test` after installing root dependencies.
 
 Browser tests run a separate in-memory workspace. Set `UTS_TEST_BROWSER` to a compatible Chromium executable to use an existing installation.
 

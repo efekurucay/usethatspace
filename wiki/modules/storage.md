@@ -2,9 +2,9 @@
 
 ## Contract
 
-[Store](../../src/store.ts) implements [Library](../../src/model.ts) for one owner. The service opens a local SQLite database with foreign keys enabled. Give one service read/write access to the database and keep it outside the static root. Treat the whole volume, including SQLite journals and [backups](backup.md), as private. The database contains plaintext work.
+[Store](../../src/store.ts) implements [Library](../../src/model.ts) for one owner. The service opens a local SQLite database with foreign keys enabled. Keep each hosted database outside the static root and run one service per volume. On desktop, the application and [local MCP](local-mcp.md) use separate connections to the same device database on a local disk. Treat the whole volume, including SQLite journals and [backups](backup.md), as private. The database contains plaintext work.
 
-The HTTP and MCP handlers authenticate the caller and supply the author. Store accepts validated input and never runs artifact code or fetches source URLs.
+Hosted HTTP and MCP handlers authenticate the caller and supply the author. Local stdio relies on OS account access and accepts an agent label for attribution. Store accepts validated input and never runs artifact code or fetches source URLs.
 
 ## Revisions
 
@@ -18,6 +18,7 @@ An artifact has a stable UUID, a current revision number and an ordered history.
 | `checkpoints` | A private owner-assigned label on a committed revision, also visible to agents through history |
 | `catalog` | FTS5 index of current metadata |
 | `comments` | Private notes on the selected revision or the head at submission, targeted questions, parent references and resolution state |
+| `publications` | Maps a device publication key to its hosted grant, last published remote revision and submitted source revision. Deleting the grant clears the mapping. |
 | `shares` | Independent grants pinned to a specific artifact and revision |
 
 An owner can PUT `{label, expected}` to `/api/artifacts/{id}/checkpoints/{rev}` to name a revision. An empty label clears the name. Supply the observed name in `expected` or an empty string when absent. Names allow up to 80 UTF-16 units. The [HTTP handler](../../src/http.ts) validates the input. A stale expectation returns 409. Names never move the head, alter file contents, follow a restore or appear in share responses and ZIP exports.

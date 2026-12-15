@@ -53,6 +53,7 @@ export function Notice({ message, onClose }: { message: string; onClose?: () => 
 }
 
 export function Copy({ text, label }: { text: string; label: string }) {
+  const [manual, setManual] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -60,21 +61,37 @@ export function Copy({ text, label }: { text: string; label: string }) {
     return () => clearTimeout(timer);
   }, [copied]);
   return (
-    <button
-      type="button"
-      className="btn"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setCopied(true);
-        } catch {
-          window.prompt('Copy this text', text);
-        }
-      }}
-    >
-      {copied ? <Check size={15} /> : <Clipboard size={15} />}
-      {copied ? 'Copied' : label}
-    </button>
+    <>
+      <button
+        type="button"
+        className="btn"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+          } catch {
+            setManual(true);
+          }
+        }}
+      >
+        {copied ? <Check size={15} /> : <Clipboard size={15} />}
+        {copied ? 'Copied' : label}
+      </button>
+      {manual && (
+        <Modal title="Copy manually" onClose={() => setManual(false)}>
+          <label className="field">
+            Clipboard access is unavailable. Press ⌘C or Ctrl+C to copy the selected text.
+            <textarea
+              readOnly
+              data-focus
+              rows={5}
+              value={text}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          </label>
+        </Modal>
+      )}
+    </>
   );
 }
 

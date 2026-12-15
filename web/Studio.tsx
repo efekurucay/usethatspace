@@ -13,14 +13,18 @@ import {
   LoaderCircle,
   MessageSquare,
   Share2,
+  Upload,
   Star,
   X,
 } from 'lucide-react';
 import { Problem, type Artifact, type Draft, type Files, type Revision } from '../src/model.js';
 import { Brand, Modal, Notice, reason, request, root } from './ui.js';
 import { FormatIcon, formats } from './artwork.js';
+import { downloadFile } from './editors/common.js';
 import { Editor } from './editors/index.js';
 import { Preview } from './Preview.js';
+import { useDesktop } from './Desktop.js';
+import { Publish } from './Publish.js';
 import { Source } from './Source.js';
 import { Comments, History, InfoPanel, Sharing } from './Panels.js';
 
@@ -151,6 +155,7 @@ function Workspace({
   onDirty: (dirty: boolean) => void;
   onOpen: (id: string) => void;
 }) {
+  const desktop = useDesktop();
   const url = root + '/' + initial.id;
   const [base, setBase] = useState(initial);
   const [draft, setDraft] = useState(initial);
@@ -269,6 +274,15 @@ function Workspace({
     });
   }
 
+  function exportLocal() {
+    void run(async () => {
+      // The desktop host authenticates API fetches only from the main frame.
+      const response = await fetch(url + '/export?rev=' + current.rev);
+      if (!response.ok || response.headers.get('content-type') !== 'application/zip')
+        throw new Error('Unable to export this revision. Try again.');
+      downloadFile('artifact-' + current.id + '-r' + current.rev + '.zip', await response.blob());
+    });
+  }
   function duplicate() {
     void run(async () => {
       const data = content(current);
@@ -332,12 +346,19 @@ function Workspace({
         </button>
         <button
           className="btn primary"
-          disabled={busy || dirty || !!snapshot}
-          title={dirty ? 'Save before sharing' : 'Share this revision'}
+          disabled={busy || dirty || (!desktop && !!snapshot)}
+          title={dirty ? 'Save before sharing' : desktop ? 'Publish this revision' : 'Share this revision'}
           onClick={() => setSharing(true)}
         >
-          <Share2 size={16} />
-          Share
+          {desktop ? (
+            <>
+              <Upload size={16} /> Publish
+            </>
+          ) : (
+            <>
+              <Share2 size={16} /> Share
+            </>
+          )}
         </button>
       </header>
       <div className="toolbar">
@@ -392,17 +413,28 @@ function Workspace({
           >
             <Duplicate size={17} />
           </button>
-          {!dirty && (
-            <a
-              className="icon"
-              aria-label="Export ZIP"
-              title="Export ZIP"
-              href={url + '/export?rev=' + current.rev}
-              download
-            >
-              <Download size={17} />
-            </a>
-          )}
+          {!dirty &&
+            (desktop ? (
+              <button
+                className="icon"
+                aria-label="Export ZIP"
+                title="Export ZIP"
+                disabled={busy}
+                onClick={exportLocal}
+              >
+                <Download size={17} />
+              </button>
+            ) : (
+              <a
+                className="icon"
+                aria-label="Export ZIP"
+                title="Export ZIP"
+                href={url + '/export?rev=' + current.rev}
+                download
+              >
+                <Download size={17} />
+              </a>
+            ))}
           {panels.map(({ name, icon: Icon }) => (
             <button
               key={name}
@@ -492,11 +524,14 @@ function Workspace({
           </aside>
         )}
       </div>
-      {sharing && (
-        <Modal title="Share artifact" onClose={() => setSharing(false)}>
-          <Sharing artifact={base} />
-        </Modal>
-      )}
+      {sharing &&
+        (desktop ? (
+          <Publish artifact={current} close={() => setSharing(false)} />
+        ) : (
+          <Modal title="Share artifact" onClose={() => setSharing(false)}>
+            <Sharing artifact={base} />
+          </Modal>
+        ))}
     </main>
   );
 }

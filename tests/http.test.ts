@@ -247,3 +247,42 @@ test('private checkpoints guard concurrent names without changing or publishing 
   assert.equal((await cleared.json()).label, undefined);
   assert.deepEqual(await (await send(base + '/head', 'GET', undefined, cookie)).json(), { rev: 2 });
 });
+
+test('only hosted owner sessions can inspect or release a desktop publication', async (t) => {
+  const { send, login, agents } = await instance(t);
+  const url = '/api/publications/' + 'b'.repeat(64);
+  const command = {
+    expected: 0,
+    sourceRev: 7,
+    title: draft.title,
+    entry: draft.entry,
+    kind: draft.kind,
+    files: draft.files,
+  };
+  for (const method of ['GET', 'PUT', 'DELETE']) {
+    assert.equal(
+      (
+        await send(url, method, method === 'GET' ? undefined : command, '', {
+          authorization: 'Bearer ' + agents.analyst,
+        })
+      ).status,
+      401,
+    );
+  }
+  const cookie = await login();
+  assert.equal((await send('/api/desktop', 'GET', undefined, cookie)).status, 404);
+  assert.equal(await (await send(url, 'GET', undefined, cookie)).json(), null);
+  const created = await (await send(url, 'PUT', command, cookie)).json();
+  assert.equal(created.rev, 1);
+  assert.equal(created.sourceRev, 7);
+  assert.ok(created.token);
+  assert.equal((await send(url, 'PUT', command, cookie)).status, 409);
+  const inspected = await (await send(url, 'GET', undefined, cookie)).json();
+  assert.equal(inspected.token, undefined);
+  assert.equal((await send('/api/view', 'POST', { token: created.token })).status, 200);
+  assert.equal(
+    (await send(url, 'DELETE', { expected: 1, expectedShareId: created.shareId }, cookie)).status,
+    200,
+  );
+  assert.equal((await send('/api/view', 'POST', { token: created.token })).status, 404);
+});

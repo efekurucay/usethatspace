@@ -1,0 +1,163 @@
+.desktop-welcome > section {
+  width: min(100%, 680px);
+  text-align: center;
+}
+.desktop-welcome h1 {
+  margin: 26px 0 6px;
+  font-size: clamp(26px, 4.3vw, 35px);
+  font-weight: 620;
+  line-height: 1.18;
+  letter-spacing: -1.25px;
+  text-wrap: balance;
+}
+.desktop-welcome p {
+  margin: 12px auto 0;
+  color: var(--muted);
+  font-size: 15px;
+  text-wrap: balance;
+}
+.work-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin: 32px auto 22px;
+}
+.work-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 17px;
+  text-align: left;
+  padding: 10px;
+  box-shadow:
+    0 8px 18px #1a264408,
+    0 2px 6px #1a264405;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+.work-choice:hover {
+  border-color: #9caeff;
+  box-shadow: 0 10px 24px #29388115;
+}
+.work-choice strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 12px 6px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.38px;
+}
+.work-choice strong svg {
+  color: var(--accent);
+}
+.work-choice > span:last-child {
+  margin: 0 12px 14px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.work-art {
+  display: grid;
+  place-items: center;
+  background: #e1e6ff;
+  border-radius: 10px;
+}
+.work-art > svg {
+  width: 100%;
+  max-height: 158px;
+}
+.remote-art {
+  background: #cff0e5;
+}
+.workspace-switch {
+  background: white;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.workspace-switch svg:last-child {
+  margin-left: auto;
+}
+.server-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.server-item svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.server-item > div {
+  flex: 1;
+  min-width: 0;
+}
+.server-item .quiet {
+  margin-top: 5px;
+}
+.server-open {
+  text-align: left;
+  display: flex;
+  align-items: center;
+  padding: 6px 0;
+  border: none;
+  background: none;
+  min-width: 0;
+  gap: 8px;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.server-open:hover,
+.server-open:hover svg {
+  color: var(--accent);
+}
+.mcp-config {
+  margin: 0;
+  font: 12px/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-height: 40vh;
+  overflow: auto;
+  user-select: all;
+}
+.publishing {
+  overflow-wrap: anywhere;
+}
+.publishing p {
+  margin: 0;
+}
+.publishing .disclosure > strong {
+  display: block;
+}
+.publishing .disclosure > strong svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.publishing .disclosure ul {
+  max-height: 20vh;
+  overflow: auto;
+  font: 12px/1.6 var(--mono);
+}
+@media (max-width: 590px) {
+  .work-options {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 340px);
+    gap: 12px;
+    margin: 24px auto;
+  }
+  .work-art > svg {
+    max-height: 92px;
+  }
+  .work-choice strong {
+    margin-top: 10px;
+  }
+  .work-choice > span:last-child {
+    margin-bottom: 6px;
+  }
+}

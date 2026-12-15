@@ -1,6 +1,8 @@
 # Trust boundaries
 
-[HTTP routing](../../src/http.ts) separates four actors. One trusted owner signs in with an environment secret. Agent credentials are independently configured. A reader holds an opaque share capability. HTML authors control a sandboxed document that receives only its own bundle.
+A [desktop workspace](desktop.md) uses an OS account boundary. Anyone with file access as that user can read its SQLite data, including history. Use full-disk encryption and trusted local agents. Server sessions and device credentials are separate. Publishing to another workspace is an explicit export of the complete reviewed files. Review [publication recovery and retention](publication.md) before sharing.
+
+Hosted [HTTP routing](../../src/http.ts) separates four actors. One trusted owner signs in with an environment secret. Agent credentials are independently configured. A reader holds an opaque share capability. HTML authors control a sandboxed document that receives only its own bundle.
 
 ## Owner and agent
 

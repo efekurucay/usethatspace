@@ -6,6 +6,7 @@ import { ArrowRight, LockKeyhole, LoaderCircle } from 'lucide-react';
 import { Problem, type Artifact } from '../src/model.js';
 import { Brand, Notice, request } from './ui.js';
 import { Library } from './Library.js';
+import { Desktop } from './Desktop.js';
 import { Studio, Viewer } from './Studio.js';
 
 function Gate({
@@ -68,6 +69,7 @@ function Loading() {
 }
 
 function Owner() {
+  const [desktop, setDesktop] = useState(false);
   const [authenticated, setAuthenticated] = useState<boolean>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -76,8 +78,11 @@ function Owner() {
   const id = route.match(/^\/a\/([\w-]+)$/)?.[1];
 
   useEffect(() => {
-    request<{ authenticated: boolean }>('/api/session')
-      .then((data) => setAuthenticated(data.authenticated))
+    request<{ authenticated: boolean; desktop?: boolean }>('/api/session')
+      .then((data) => {
+        setDesktop(data.desktop === true);
+        setAuthenticated(data.authenticated);
+      })
       .catch(() => {
         setError('Cannot reach your server. Check the connection and try again.');
         setAuthenticated(false);
@@ -133,7 +138,7 @@ function Owner() {
 
   if (authenticated === undefined) return <Loading />;
   if (!authenticated) return <Gate onEnter={login} error={error} busy={busy} />;
-  return id ? (
+  const content = id ? (
     <Studio key={id} id={id} onExit={() => go()} onDirty={setDirty} onOpen={(next) => go(next, true)} />
   ) : (
     <Library
@@ -144,6 +149,7 @@ function Owner() {
       }}
     />
   );
+  return desktop ? <Desktop deepLink={!!id}>{content}</Desktop> : content;
 }
 
 function Public() {

@@ -71,6 +71,19 @@ export interface Grant extends Share {
   artifactId: string;
   passwordHash: string | null;
 }
+export interface Publication {
+  artifactId: string;
+  shareId: string;
+  rev: number;
+  sourceRev: number;
+}
+export interface PublicationTarget {
+  expected: number;
+  expectedShareId: string;
+}
+export type PublicationWrite = Pick<Draft, 'title' | 'entry' | 'files' | 'kind'> & { sourceRev: number } & (
+    PublicationTarget | { expected: 0; tokenHash: string }
+  );
 export interface Query {
   q?: string;
   space?: string;
@@ -102,6 +115,9 @@ export interface Library {
   comments(id: string, limit?: number, offset?: number, openOnly?: boolean): Comment[];
   comment(id: string, note: Note, author: string, rev?: number): Comment;
   resolve(id: string, commentId: string, resolved: boolean): Comment;
+  publication(key: string): Publication | null;
+  publish(key: string, input: PublicationWrite): Publication;
+  unpublish(key: string, target: PublicationTarget): void;
   shares(id: string): Share[];
   share(
     id: string,

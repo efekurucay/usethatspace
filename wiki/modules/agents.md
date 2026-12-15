@@ -1,5 +1,7 @@
 # Connect an agent
 
+For a desktop library, use [direct local stdio](local-mcp.md). This page describes hosted authentication and the shared tool interface.
+
 The [MCP server](../../src/tools.ts) runs in the workspace process. It uses the SDK's stateless [Streamable HTTP transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) with JSON responses. Clients discover tools through the protocol. There is no requirement to load a plugin or maintain an interactive chat session.
 
 ## Credentials

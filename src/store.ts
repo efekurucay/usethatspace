@@ -11,6 +11,9 @@ import type {
   Library,
   Note,
   Patch,
+  Publication,
+  PublicationTarget,
+  PublicationWrite,
   Query,
   Revision,
   Share,
@@ -79,6 +82,12 @@ const schema = `
     FOREIGN KEY (artifactId, rev) REFERENCES revisions(artifactId, rev)
   ) STRICT;
   CREATE INDEX IF NOT EXISTS shares_by_artifact ON shares(artifactId);
+  CREATE TABLE IF NOT EXISTS publications (
+    key TEXT PRIMARY KEY,
+    shareId TEXT UNIQUE NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+    publishedRev INTEGER NOT NULL CHECK (publishedRev > 0),
+    sourceRev INTEGER NOT NULL CHECK (sourceRev > 0)
+  ) STRICT;
 `;
 
 type Row = Record<string, SQLOutputValue>;
@@ -267,20 +276,25 @@ export class Store implements Library {
     return next;
   }
 
-  create(draft: Draft, author: string): Artifact {
+  private snapshot(draft: Draft, author: string, base?: Artifact): Artifact {
     const now = new Date().toISOString();
-    return this.write(() =>
-      this.append({
+    return this.append(
+      {
         ...draft,
-        id: randomUUID(),
-        rev: 1,
-        createdAt: now,
+        id: base?.id ?? randomUUID(),
+        rev: (base?.rev ?? 0) + 1,
+        createdAt: base?.createdAt ?? now,
         updatedAt: now,
         author,
         archived: false,
         favorite: false,
-      }),
+      },
+      base,
     );
+  }
+
+  create(draft: Draft, author: string): Artifact {
+    return this.write(() => this.snapshot(draft, author));
   }
 
   private revise(id: string, baseRev: number, author: string, edit: (base: Artifact) => Artifact): Artifact {
@@ -418,6 +432,66 @@ export class Store implements Library {
       .get(Number(resolved), id, commentId);
     if (!row) throw new Problem(404, 'Comment not found');
     return asComment(row);
+  }
+
+  publication(key: string): Publication | null {
+    const row = this.db
+      .prepare(
+        `
+      SELECT s.artifactId, p.shareId, s.rev, p.sourceRev
+      FROM publications p JOIN shares s ON p.shareId = s.id WHERE p.key = ?
+    `,
+      )
+      .get(key);
+    if (!row) return null;
+    return {
+      artifactId: String(row.artifactId),
+      shareId: String(row.shareId),
+      rev: Number(row.rev),
+      sourceRev: Number(row.sourceRev),
+    };
+  }
+
+  publish(key: string, input: PublicationWrite): Publication {
+    return this.write(() => {
+      const { title, entry, files, kind, sourceRev } = input;
+      const draft: Draft = { title, entry, files, kind, space: 'Published', summary: '', sources: [] };
+      const current = this.publication(key);
+      if ('tokenHash' in input) {
+        if (current) throw new Problem(409, 'This artifact is already published. Refresh its publication.');
+        const copy = this.snapshot(draft, 'owner');
+        const grant = this.share(copy.id, copy.rev, input.tokenHash, null, null);
+        this.db
+          .prepare('INSERT INTO publications (key,shareId,publishedRev,sourceRev) VALUES (?, ?, ?, ?)')
+          .run(key, grant.id, copy.rev, sourceRev);
+        return { artifactId: copy.id, shareId: grant.id, rev: copy.rev, sourceRev };
+      }
+      if (!current || current.shareId !== input.expectedShareId || current.rev !== input.expected)
+        throw new Problem(409, 'The publication changed. Refresh it before updating.');
+      const base = this.get(current.artifactId);
+      if (base.rev !== input.expected || base.kind !== kind)
+        throw new Problem(409, 'The remote copy changed. Review it on the server before publishing again.');
+      // A manual repin to a newer private head can make the share and head agree again.
+      const result = this.db
+        .prepare('UPDATE publications SET publishedRev = ?, sourceRev = ? WHERE key = ? AND publishedRev = ?')
+        .run(base.rev + 1, sourceRev, key, input.expected);
+      if (!result.changes)
+        throw new Problem(409, 'The link was repinned on the server. Review it before publishing again.');
+      const copy = this.snapshot(draft, 'owner', base);
+      this.repin(copy.id, current.shareId, copy.rev);
+      return { ...current, rev: copy.rev, sourceRev };
+    });
+  }
+
+  unpublish(key: string, target: PublicationTarget): void {
+    const result = this.db
+      .prepare(
+        `
+      DELETE FROM shares WHERE id = ? AND rev = ? AND id = (SELECT shareId FROM publications WHERE key = ?)
+    `,
+      )
+      .run(target.expectedShareId, target.expected, key);
+    if (!result.changes) throw new Problem(409, 'The publication changed. Refresh it before revoking.');
   }
 
   shares(id: string): Share[] {

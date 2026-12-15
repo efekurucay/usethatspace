@@ -7,4 +7,5 @@ Use the wiki reading order in [wiki/README.md](wiki/README.md). Work in small ve
 - Preserve open file formats and bound both input sizes and agent responses. No implicit execution of project scripts, network retrieval, model calls, or secrets in examples.
 - Use TypeScript, ESM and relative imports ending in .js. Keep code, UI and docs in English. Tests use isolated stores and synthetic credentials.
 - Run npm run check, npm test and npm run build. Exercise affected browser flows and update the owning wiki page in the same change.
+- Keep desktop and hosted libraries independent. Use a temporary UTS_LOCAL_DIR for tests. Check both desktop and hosted access rules for shared routes. Run the packaged smoke test when desktop behavior changes.
 - Do not publish deployments, credentials, user workspaces, database files or browser profiles. Avoid unrelated changes and attribution trailers.

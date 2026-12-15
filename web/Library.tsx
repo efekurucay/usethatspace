@@ -23,6 +23,7 @@ import {
 import { kinds, type Artifact, type Draft, type Info, type Kind } from '../src/model.js';
 import { templates } from './editors/index.js';
 import { Age, Brand, Copy, Modal, Notice, reason, request, root } from './ui.js';
+import { WorkspaceSwitch, OpenById, LocalConnection, useDesktop } from './Desktop.js';
 import { Artwork, FormatIcon, formats } from './artwork.js';
 
 const sections = [
@@ -251,6 +252,7 @@ export function Library({
   onOpen: (id: string) => void;
   onSignOut: () => Promise<void>;
 }) {
+  const desktop = useDesktop();
   const [items, setItems] = useState<Info[]>([]);
   const [spaces, setSpaces] = useState<string[]>([]);
   const [section, setSection] = useState<View>('Library');
@@ -271,7 +273,7 @@ export function Library({
   useEffect(() => {
     document.title = 'Library · Use That Space';
     function shortcuts(e: KeyboardEvent) {
-      if (creating !== undefined || connection) return;
+      if (creating !== undefined || connection || document.querySelector('dialog[open]')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         searchBox.current?.focus();
@@ -291,8 +293,12 @@ export function Library({
       if (!document.hidden) setEpoch((i) => i + 1);
     }
     document.addEventListener('visibilitychange', refresh);
-    return () => document.removeEventListener('visibilitychange', refresh);
-  }, []);
+    if (desktop) window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [desktop]);
 
   useEffect(() => {
     let cancelled = false;
@@ -368,6 +374,7 @@ export function Library({
             <X size={18} />
           </button>
         </div>
+        {desktop && <WorkspaceSwitch />}
         <nav aria-label="Workspace">
           <div className="eyebrow">Workspace</div>
           {sections.map(({ name, icon: Icon }) => (
@@ -405,10 +412,14 @@ export function Library({
           <Plug size={17} />
           Connect an agent
         </button>
-        <button className="side-link signout" onClick={() => onSignOut().catch((e) => setError(reason(e)))}>
-          <LogOut size={17} />
-          Sign out
-        </button>
+        {desktop ? (
+          <OpenById onOpen={onOpen} />
+        ) : (
+          <button className="side-link signout" onClick={() => onSignOut().catch((e) => setError(reason(e)))}>
+            <LogOut size={17} />
+            Sign out
+          </button>
+        )}
       </aside>
 
       <main className="library">
@@ -597,7 +608,12 @@ export function Library({
           open={onOpen}
         />
       )}
-      {connection && <Connection close={() => setConnection(false)} />}
+      {connection &&
+        (desktop ? (
+          <LocalConnection close={() => setConnection(false)} />
+        ) : (
+          <Connection close={() => setConnection(false)} />
+        ))}
     </div>
   );
 }
