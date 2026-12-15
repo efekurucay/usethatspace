@@ -11,7 +11,11 @@ npm run desktop:build
 npm run desktop:test
 ```
 
-[package.mjs](../../desktop/package.mjs) stages compiled code, web assets, production modules and notices. It does not include the repository, environment, tests or workspace files. The local output is under `desktop/dist/packages/`. The portable archives are in `desktop/dist/archives/`. Icons use the [application mark](../../web/mark.svg). The native builds are development artifacts. A macOS ad hoc signature verifies bundle integrity locally but provides no publisher identity. Public distribution through OS installers needs publisher signing and, on macOS, notarization.
+[package.mjs](../../desktop/package.mjs) stages compiled code, web assets, production modules and notices. It does not include the repository, environment, tests or workspace files. The local output is under `desktop/dist/packages/`. The portable archives are in `desktop/dist/archives/`. The native builds are development artifacts. A macOS ad hoc signature verifies bundle integrity locally but provides no publisher identity. Public distribution through OS installers needs publisher signing and, on macOS, notarization.
+
+## Application icon
+
+The [Avlu mark](../../web/mark.svg) is the source for the browser tab and the [shared wordmark](../../web/ui.tsx). Export the same artwork to [desktop/icons](../../desktop/icons) for packaging. Use a 512 px PNG for the Electron window and Linux, an ICO with 16, 32, 128 and 256 px frames for Windows, and an ICNS with 16, 32, 128, 256 and 512 pt sizes at both 1× and 2× for macOS. Verify the 16 px rendering and refresh the README screenshots from an empty test library.
 
 ## Device behavior
 
