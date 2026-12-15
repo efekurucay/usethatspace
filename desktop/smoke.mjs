@@ -56,6 +56,29 @@ async function createOffline(clientConfig) {
   }
 }
 
+async function checkApiPermission(app, page, frame) {
+  await app.evaluate(({ BrowserWindow }, url) => {
+    const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL() === url);
+    win.webContents.session.protocol.handle('https', (request) => {
+      const privateHeaders = ['authorization', 'cookie', 'referer'].some((key) => request.headers.has(key));
+      return Response.json(
+        { method: request.method, privateHeaders },
+        { headers: { 'Access-Control-Allow-Origin': '*' } },
+      );
+    });
+  }, page.url());
+  const trigger = frame.getByRole('button');
+  await trigger.evaluate((element) => {
+    element.onclick = async () => {
+      const result = await window.space.request({ url: 'https://api.example.org/forecast' });
+      element.textContent = result.privateHeaders ? 'Unexpected credentials' : result.method;
+    };
+  });
+  await trigger.click();
+  await button(page, 'Allow once').click();
+  await expect(trigger).toHaveText('GET');
+}
+
 async function run(link) {
   const store = new Store(':memory:');
   const probe = createServer();
@@ -118,6 +141,9 @@ async function run(link) {
       .toBe('Private notes');
     await button(page, 'Publish').click();
     await button(page, 'Check server').click();
+    const readerPassword = randomBytes(24).toString('hex');
+    await page.getByLabel('Password (optional)').fill(readerPassword);
+    await page.getByLabel('Expires (optional, local time)').fill('2099-12-01T12:30');
     await button(page, 'Publish revision').click();
     assert.equal(store.list({}).length, 0);
     await button(page, 'Confirm publish').click();
@@ -125,13 +151,14 @@ async function run(link) {
     await expect(field).toBeVisible();
     const published = new URL(await field.inputValue());
     assert.equal(published.origin, origin);
-    const reader = () =>
+    const reader = (password) =>
       fetch(origin + '/api/view', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: published.hash.slice(1) }),
+        body: JSON.stringify({ token: published.hash.slice(1), password }),
       });
-    const first = await (await reader()).json();
+    assert.equal((await reader()).status, 401);
+    const first = await (await reader(readerPassword)).json();
     assert.equal(first.title, 'Example');
     assert.equal(first.summary, '');
     assert.deepEqual(first.sources, []);
@@ -139,12 +166,20 @@ async function run(link) {
     await page.getByLabel('Artifact title').fill('Edited example');
     await button(page, 'Save').click();
     await expect(page.getByText('Saved · r2')).toBeVisible();
-    assert.equal((await (await reader()).json()).title, 'Example');
+    assert.equal((await (await reader(readerPassword)).json()).title, 'Example');
     await button(page, 'Publish').click();
     await button(page, 'Check server').click();
     await button(page, 'Update link').click();
     await button(page, 'Confirm update').click();
     await expect(page.getByRole('dialog')).toContainText('Local r2');
+    assert.equal((await reader()).status, 401);
+    assert.equal((await (await reader(readerPassword)).json()).title, 'Edited example');
+    await button(page, 'Edit access').click();
+    await page.getByLabel('Remove password').check();
+    await page.getByLabel('Expires (optional, local time)').fill('');
+    await button(page, 'Review access').click();
+    await button(page, 'Confirm access').click();
+    await expect(page.getByRole('dialog')).toContainText('Updated access');
     assert.equal((await (await reader()).json()).title, 'Edited example');
     await button(page, 'Revoke link').click();
     await button(page, 'Confirm revoke').click();
@@ -161,6 +196,20 @@ async function run(link) {
     await frame.getByRole('button').press('Enter');
     await expect(frame.locator('#note')).toHaveText('What do you want to explore?');
     assert.equal(await frame.locator('body').evaluate(() => self.origin), 'null');
+    await checkApiPermission(app, page, frame);
+    await button(page, 'Source').click();
+    await button(page, 'New file').click();
+    await page.getByRole('button', { name: /Add React starter/ }).click();
+    await button(page, 'Preview').click();
+    await button(page, 'Save').click();
+    await expect(page.getByText('Saved · r2')).toBeVisible();
+    const counterId = new URL(page.url()).pathname.split('/').pop();
+    await button(frame, 'Load saved count').click();
+    await button(page, 'Allow for this preview').click();
+    await expect(frame.getByRole('status')).toHaveText('Count loaded.');
+    await button(frame, 'Add one').click();
+    await button(frame, 'Save count').click();
+    await expect(frame.getByRole('status')).toHaveText('Count saved.');
     await app.close();
     app = undefined;
     assert(!readFileSync(join(testDir, 'workspaces.json'), 'utf8').includes(owner));
@@ -168,8 +217,15 @@ async function run(link) {
     const library = await app.firstWindow();
     await expect(library.getByRole('heading', { name: 'Library' })).toBeVisible();
     await expect(library.getByText('Edited example', { exact: true }).first()).toBeVisible();
+    await button(library, 'Open by ID').click();
+    await library.getByLabel('Artifact ID or local link').fill(counterId);
+    await button(library, 'Open artifact').click();
+    const counter = library.frameLocator('iframe');
+    await button(counter, 'Load saved count').click();
+    await button(library, 'Allow for this preview').click();
+    await expect(counter.getByRole('heading')).toHaveText('1');
     console.log(
-      'Verified local isolation, export, remote sign-in, publish, repin, revoke, HTML and restart.',
+      'Verified local isolation, export, remote sign-in, link controls, API consent and React storage across restart.',
     );
   } finally {
     if (app) await app.close();

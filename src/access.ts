@@ -16,14 +16,12 @@ export async function passwordHash(password: string, salt = secret()) {
   return salt + '.' + key.toString('hex');
 }
 
-export class Sessions {
-  private sessions = new Map<string, number>();
-  private attempts = new Map<string, { until: number; count: number }>();
+export class SessionCookie {
   private cookie: string;
   constructor(private secure: boolean) {
     this.cookie = secure ? '__Host-uts' : 'uts';
   }
-  private read(header = '') {
+  protected read(header = '') {
     return digest(
       header
         .split(';')
@@ -32,7 +30,7 @@ export class Sessions {
         ?.split('=')[1] ?? '',
     );
   }
-  private set(token: string, age: number) {
+  protected set(token: string, age: number) {
     return (
       this.cookie +
       '=' +
@@ -42,6 +40,11 @@ export class Sessions {
       (this.secure ? '; Secure' : '')
     );
   }
+}
+
+export class Sessions extends SessionCookie {
+  private sessions = new Map<string, number>();
+  private attempts = new Map<string, { until: number; count: number }>();
   issue(header?: string) {
     this.logout(header);
     const token = secret();

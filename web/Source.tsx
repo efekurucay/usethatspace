@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { File, FilePlus2, Trash2, Upload } from 'lucide-react';
 import type { Artifact } from '../src/model.js';
 import { Modal, Notice, reason } from './ui.js';
+import { reactStarter } from './editors/templates.js';
 
 const isBinary = (value: string) => /^data:[^,]*;base64,/i.test(value);
 
 async function readData(file: File) {
-  if (file.type.startsWith('text/') || /\.(?:md|json|css|js|csv|ya?ml|xml|html|mjs|tsv)$/i.test(file.name)) {
+  if (
+    file.type.startsWith('text/') ||
+    /\.(?:md|json|css|[jt]sx?|csv|ya?ml|xml|html|mjs|tsv)$/i.test(file.name)
+  ) {
     const bytes = await file.arrayBuffer();
     try {
       return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -51,9 +55,7 @@ export function Source({
   const value = files[current];
   const binary = isBinary(value);
 
-  function add(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const name = String(new FormData(e.currentTarget).get('name')).trim();
+  function add(name: string, starter = false) {
     if (!name || Object.hasOwn(files, name)) {
       setError('Choose a unique file path.');
       return;
@@ -61,7 +63,8 @@ export function Source({
     setError('');
     setSelected(name);
     setAdding(false);
-    onChange({ files: { ...files, [name]: '' } });
+    if (starter) onChange({ files: { ...files, ...reactStarter.files }, entry: name });
+    else onChange({ files: { ...files, [name]: '' } });
   }
 
   function remove() {
@@ -216,13 +219,31 @@ export function Source({
             setError('');
           }}
         >
-          <form className="form-stack" onSubmit={add}>
+          <form
+            className="form-stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              add(String(new FormData(e.currentTarget).get('name')).trim());
+            }}
+          >
             <label className="field">
               Relative path
               <input data-focus name="name" required maxLength={240} placeholder="assets/styles.css" />
             </label>
             <Notice message={error} />
             <button className="btn primary">Add file</button>
+            {artifact.kind === 'html' && (
+              <>
+                <small className="quiet">
+                  For React, set a .jsx or .tsx file with a default component export as the entry.
+                </small>
+                {!Object.hasOwn(files, reactStarter.entry) && (
+                  <button type="button" className="btn" onClick={() => add(reactStarter.entry, true)}>
+                    Add React starter and set App.tsx as entry
+                  </button>
+                )}
+              </>
+            )}
           </form>
         </Modal>
       )}

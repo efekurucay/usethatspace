@@ -1,14 +1,16 @@
+import { dataLimit, dataWrite } from './app-data.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { z } from 'zod';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { Problem, type Library } from './model.js';
+import { Problem, type Service, type Awaitable } from './model.js';
 import { digest, equal, passwordHash, secret, Sessions } from './access.js';
 import { draftSchema, noteSchema, patchSchema, querySchema, revision } from './validate.js';
 import { unpack, MAX_BUNDLE_BYTES } from './import.js';
 import { bundle } from './export.js';
 import { routePublication } from './publication.js';
+import { accessTag, changeAccess, changePassword, newAccess } from './shares.js';
 import { tools } from './tools.js';
 import { frame, framePolicy } from './frame.js';
 
@@ -16,6 +18,9 @@ export interface Config {
   origin: string;
   owner: string;
   agents: Record<string, string>;
+  reviewers?: string;
+  sessions?: Awaitable<Sessions>;
+  asset?: (file: string) => Promise<Buffer>;
   desktop?: (path: string, method: string, input: unknown) => Promise<unknown>;
 }
 
@@ -50,15 +55,17 @@ const mime: Record<string, string> = {
   '.png': 'image/png',
   '.txt': 'text/plain',
 };
-async function ui(res: ServerResponse, path: string) {
+async function ui(res: ServerResponse, path: string, asset?: Config['asset']) {
   const page = /^\/(?:s|a\/[\w-]+)?$/.test(path);
   if (!page && !/^\/(?:assets\/[\w.-]+|licenses\.txt|mark\.svg)$/.test(path)) throw notFound();
   const file = page ? '/index.html' : path;
   const type = mime[extname(file)];
   if (!type) throw notFound();
-  const data = await readFile(new URL('./web' + file, import.meta.url)).catch(() => {
-    throw notFound();
-  });
+  const data = asset
+    ? await asset(file)
+    : await readFile(new URL('./web' + file, import.meta.url)).catch(() => {
+        throw notFound();
+      });
   res.setHeader('Content-Type', type);
   if (!page && file.startsWith('/assets/'))
     res.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
@@ -73,7 +80,7 @@ function headers(res: ServerResponse) {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; frame-src 'self'; worker-src 'self'; connect-src 'self' https:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   );
 }
 
@@ -83,31 +90,43 @@ const listQuery = querySchema.extend({
   offset: z.coerce.number().int().nonnegative().optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
 });
-const shareSchema = z.strictObject({
-  rev: revision,
-  password: z.string().min(8).max(256).optional(),
-  expiresAt: z.iso.datetime({ offset: true }).nullish(),
-});
+const shareSchema = z.strictObject({ rev: revision, ...newAccess });
+const editShare = z.union([
+  z.strictObject({ rev: revision, expectedTag: accessTag }),
+  z.strictObject(changeAccess),
+]);
 const viewSchema = z.strictObject({
   token: z.string().min(1).max(128),
   password: z.string().max(256).optional(),
 });
 
-export function application(store: Library, config: Config) {
+function reviewKeys(input?: string) {
+  if (!input) return [];
+  try {
+    return z
+      .array(z.strictObject({ space: draftSchema.shape.space, token: z.string() }))
+      .parse(JSON.parse(input));
+  } catch {
+    throw Error('Invalid UTS_REVIEWERS. Expected an array of space and token pairs.');
+  }
+}
+
+export function application(store: Service, config: Config) {
   const url = new URL(config.origin);
   if (!['https:', 'http:'].includes(url.protocol) || url.origin !== config.origin)
     throw Error('Use an absolute UTS_ORIGIN without a path or trailing slash');
   if (url.protocol === 'http:' && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
     throw Error('External UTS_ORIGIN must use HTTPS');
   const entries = Object.entries(config.agents);
-  const keys = [config.owner, ...Object.values(config.agents)];
+  const reviewers = reviewKeys(config.reviewers);
+  const keys = [config.owner, ...Object.values(config.agents), ...reviewers.map((r) => r.token)];
   if (
     keys.some((v) => typeof v !== 'string' || !/^[!-~]{32,256}$/.test(v)) ||
     new Set(keys).size !== keys.length ||
     entries.some(([name]) => !name.trim() || name.length > 80 || name.toLowerCase() === 'owner')
   )
     throw Error('Use unique random credentials of at least 32 characters and distinct agent names');
-  const sessions = new Sessions(url.protocol === 'https:');
+  const sessions = config.sessions ?? new Sessions(url.protocol === 'https:');
   return createServer({ requestTimeout: 30000, headersTimeout: 15000 }, async (req, res) => {
     headers(res);
     const json = (value: unknown, code = 200) => {
@@ -127,7 +146,8 @@ export function application(store: Library, config: Config) {
         throw new Problem(401, 'Desktop session required');
       if (path === '/mcp') {
         if (local) throw notFound();
-        const agent = entries.find(([, key]) => equal(req.headers.authorization ?? '', 'Bearer ' + key))?.[0];
+        const matches = (key: string) => equal(req.headers.authorization ?? '', 'Bearer ' + key);
+        const agent = entries.find(([, key]) => matches(key))?.[0] ?? reviewers.find((r) => matches(r.token));
         if (!agent) throw new Problem(401, 'Invalid agent credential');
         if (method !== 'POST') {
           res.setHeader('Allow', 'POST');
@@ -153,7 +173,7 @@ export function application(store: Library, config: Config) {
       }
       if (!path.startsWith('/api/')) {
         if (method !== 'GET') throw notFound();
-        return await ui(res, path);
+        return await ui(res, path, config.asset);
       }
       if (local) {
         if (method === 'GET' && path === '/api/session') return json({ authenticated: true, desktop: true });
@@ -165,25 +185,35 @@ export function application(store: Library, config: Config) {
       }
       const cookie = req.headers.cookie;
       if (method === 'GET' && path === '/api/session')
-        return json({ authenticated: sessions.active(cookie) });
+        return json({ authenticated: await sessions.active(cookie) });
       if (method === 'POST' && path === '/api/login') {
         const { token } = z.strictObject({ token: z.string().max(256) }).parse(await body(req, 4096));
-        sessions.checkOwner(req.socket.remoteAddress ?? 'unknown', config.owner, token);
-        res.setHeader('Set-Cookie', sessions.issue(cookie));
+        await sessions.checkOwner(
+          String(
+            config.sessions
+              ? (req.headers['cf-connecting-ip'] ?? 'unknown')
+              : (req.socket.remoteAddress ?? 'unknown'),
+          ),
+          config.owner,
+          token,
+        );
+        res.setHeader('Set-Cookie', await sessions.issue(cookie));
         return json({ ok: true });
       }
       if (method === 'POST' && path === '/api/view') {
         const input = viewSchema.parse(await body(req, 4096));
         const hash = digest(input.token);
-        let grant = store.grant(hash);
+        let grant = await store.grant(hash);
         if (grant.passwordHash) {
           if (!input.password) throw new Problem(401, 'Password required');
-          sessions.attempt('view:' + hash);
+          await sessions.attempt('view:' + hash);
           const supplied = await passwordHash(input.password, grant.passwordHash.split('.')[0]);
-          grant = store.grant(hash);
+          grant = await store.grant(hash);
           if (!equal(supplied, grant.passwordHash ?? '')) throw new Problem(401, 'Incorrect password');
         }
-        const a = store.get(grant.artifactId, grant.rev);
+        const a = await store.get(grant.artifactId, grant.rev);
+        // A remote file read can overlap a revoke or a change to the reviewed link.
+        if ((await store.grant(hash)).accessTag !== grant.accessTag) throw notFound();
         return json({
           ...a,
           id: grant.id,
@@ -195,25 +225,27 @@ export function application(store: Library, config: Config) {
           archived: false,
         });
       }
-      if (!local && !sessions.active(cookie)) throw new Problem(401, 'Sign in required');
+      if (!local && !(await sessions.active(cookie))) throw new Problem(401, 'Sign in required');
       const publication = path.match(/^\/api\/publications\/([a-f0-9]{64})$/);
       if (!local && publication) {
         const input = method === 'GET' ? null : await body(req);
-        return json(routePublication(store, publication[1], method ?? '', input));
+        return json(await routePublication(store, publication[1], method ?? '', input));
       }
       if (method === 'POST' && path === '/api/logout') {
         await body(req);
-        res.setHeader('Set-Cookie', sessions.logout(cookie));
+        res.setHeader('Set-Cookie', await sessions.logout(cookie));
         return json({ ok: true });
       }
       if (method === 'POST' && path === '/api/import') {
         if (req.headers['content-type'] !== 'application/zip')
           throw new Problem(415, 'Expected a ZIP archive');
-        return json(store.create(unpack(await bytes(req, MAX_BUNDLE_BYTES)), 'owner'), 201);
+        return json(await store.create(unpack(await bytes(req, MAX_BUNDLE_BYTES)), 'owner'), 201);
       }
       if (path === '/api/artifacts') {
-        if (method === 'GET') return json(store.list(listQuery.parse(Object.fromEntries(searchParams))));
-        if (method === 'POST') return json(store.create(draftSchema.parse(await body(req)), 'owner'), 201);
+        if (method === 'GET')
+          return json(await store.list(listQuery.parse(Object.fromEntries(searchParams))));
+        if (method === 'POST')
+          return json(await store.create(draftSchema.parse(await body(req)), 'owner'), 201);
       }
       const match = path.match(/^\/api\/artifacts\/([\w-]+)(?:\/([a-z]+)(?:\/([\w-]+))?)?$/);
       if (!match) throw notFound();
@@ -225,10 +257,10 @@ export function application(store: Library, config: Config) {
           .positive()
           .optional()
           .parse(searchParams.get('rev') ?? undefined);
-      if (!action && method === 'GET') return json(store.get(id, readRev()));
+      if (!action && method === 'GET') return json(await store.get(id, readRev()));
       if (!action && method === 'PATCH') {
         const { baseRev, ...patch } = patchSchema.extend({ baseRev: revision }).parse(await body(req));
-        return json(store.update(id, baseRev, patch, 'owner'));
+        return json(await store.update(id, baseRev, patch, 'owner'));
       }
       if (action === 'checkpoints' && method === 'PUT' && item) {
         const rev = z
@@ -246,12 +278,18 @@ export function application(store: Library, config: Config) {
         const { label, expected } = z
           .strictObject({ label: name, expected: name })
           .parse(await body(req, 4096));
-        return json(store.checkpoint(id, rev, label, expected));
+        return json(await store.checkpoint(id, rev, label, expected));
       }
       if (item && !['shares', 'comments'].includes(action)) throw notFound();
-      if (action === 'head' && method === 'GET') return json({ rev: store.head(id) });
+      if (action === 'head' && method === 'GET') return json({ rev: await store.head(id) });
+      if (action === 'state' && method === 'GET')
+        return json(await store.readData(id, revision.parse(readRev())));
+      if (action === 'state' && method === 'PUT') {
+        const { rev, expected, value } = dataWrite.parse(await body(req, dataLimit + 1024));
+        return json(await store.writeData(id, rev, expected, value));
+      }
       if (action === 'export' && method === 'GET') {
-        const a = store.get(id, readRev());
+        const a = await store.get(id, readRev());
         res.setHeader('Content-Type', 'application/zip');
         res.setHeader(
           'Content-Disposition',
@@ -259,20 +297,20 @@ export function application(store: Library, config: Config) {
         );
         return res.end(bundle(a));
       }
-      if (action === 'history' && method === 'GET') return json(store.history(id));
+      if (action === 'history' && method === 'GET') return json(await store.history(id));
       if (action === 'restore' && method === 'POST') {
         const { baseRev, rev } = z.strictObject({ baseRev: revision, rev: revision }).parse(await body(req));
-        return json(store.restore(id, baseRev, rev, 'owner'));
+        return json(await store.restore(id, baseRev, rev, 'owner'));
       }
       if (action === 'comments') {
-        if (!item && method === 'GET') return json(store.comments(id));
+        if (!item && method === 'GET') return json(await store.comments(id));
         if (!item && method === 'POST') {
           const { rev, ...note } = noteSchema.extend({ rev: revision.optional() }).parse(await body(req));
-          return json(store.comment(id, note, 'owner', rev), 201);
+          return json(await store.comment(id, note, 'owner', rev), 201);
         }
         if (item && method === 'PATCH')
           return json(
-            store.resolve(
+            await store.resolve(
               id,
               item,
               z.strictObject({ resolved: z.boolean() }).parse(await body(req)).resolved,
@@ -280,18 +318,23 @@ export function application(store: Library, config: Config) {
           );
       }
       if (action === 'shares' && !local) {
-        if (!item && method === 'GET') return json(store.shares(id));
+        if (!item && method === 'GET') return json(await store.shares(id));
         if (!item && method === 'POST') {
           const { rev, password, expiresAt } = shareSchema.parse(await body(req));
           const token = secret();
           const hash = password ? await passwordHash(password) : null;
-          return json({ ...store.share(id, rev, digest(token), hash, expiresAt ?? null), token }, 201);
+          const share = await store.share(id, rev, digest(token), hash, expiresAt ?? null);
+          return json({ ...share, token }, 201);
         }
-        if (item && method === 'PATCH')
-          return json(store.repin(id, item, z.strictObject({ rev: revision }).parse(await body(req)).rev));
+        if (item && method === 'PATCH') {
+          const command = editShare.parse(await body(req, 4096));
+          if ('rev' in command) return json(await store.repin(id, item, command.rev, command.expectedTag));
+          const hash = await changePassword(command.password);
+          return json(await store.protect(id, item, command.expectedTag, hash, command.expiresAt));
+        }
         if (item && method === 'DELETE') {
-          await body(req);
-          store.revoke(id, item);
+          const { expectedTag } = z.strictObject({ expectedTag: accessTag }).parse(await body(req, 4096));
+          await store.revoke(id, item, expectedTag);
           return json({ ok: true });
         }
       }

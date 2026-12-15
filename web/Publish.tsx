@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { ArrowUpRight, File, Globe, Upload } from 'lucide-react';
-import { Problem, type Artifact } from '../src/model.js';
+import { Problem, type Artifact, type Publication } from '../src/model.js';
 import { openServer, Servers, useDesktop } from './Desktop.js';
 import { Copy, Modal, Notice, reason, request } from './ui.js';
+import { AccessForm, describeAccess, type AccessSettings } from './LinkAccess.js';
 
-type Publication = { artifactId: string; shareId: string; rev: number; sourceRev: number };
 type Result = { publication: Publication | null; url?: string };
-type Action = 'inspect' | 'publish' | 'revoke';
+type Action = 'inspect' | 'publish' | 'revoke' | 'protect';
 
 export function Publish({ artifact, close }: { artifact: Artifact; close: () => void }) {
   const { config } = useDesktop()!;
@@ -20,13 +20,12 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
   const current = result?.publication;
   const files = Object.keys(artifact.files).sort();
   const target = origin || config.servers[0] || '';
-  const label = current ? 'Update link' : 'Publish revision';
+  const update = current && current.sourceRev !== artifact.rev;
 
-  async function run(action: Action | 'open') {
+  async function run(action: Action | 'open', settings?: AccessSettings) {
     if (!target || busy || !config.servers.includes(target)) return;
     setOrigin(target);
     setBusy(true);
-    setConfirm(undefined);
     setError('');
     setMessage('');
     try {
@@ -39,12 +38,20 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
         action,
         origin: target,
         id: artifact.id,
-        ...(action !== 'inspect' ? { expected: current?.rev ?? 0, expectedShareId: current?.shareId } : {}),
+        ...(action !== 'inspect'
+          ? {
+              expected: current?.rev ?? 0,
+              expectedShareId: current?.shareId,
+              expectedTag: current?.accessTag,
+            }
+          : {}),
+        ...settings,
         ...(action === 'publish' ? { sourceRev: artifact.rev } : {}),
       });
       setResult(next);
       if (action === 'publish' && !next.url)
         setMessage('Published revision ' + artifact.rev + ' to the same link.');
+      if (action === 'protect') setMessage('Updated access for the existing link.');
       if (action === 'revoke') setMessage('Link revoked. The remote copy remains in the server library.');
     } catch (e) {
       setResult(undefined);
@@ -52,6 +59,7 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
         setError('Open the server, sign in as the owner and check again.');
       else setError(reason(e));
     } finally {
+      setConfirm(undefined);
       setBusy(false);
     }
   }
@@ -122,10 +130,13 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
             ) : (
               <>
                 {current && (
-                  <strong className="row">
-                    <Globe size={17} />
-                    Published · Local r{current.sourceRev} → server r{current.rev}
-                  </strong>
+                  <div>
+                    <strong className="row">
+                      <Globe size={17} />
+                      Published · Local r{current.sourceRev} → server r{current.rev}
+                    </strong>
+                    <small className="quiet">{describeAccess(current)}</small>
+                  </div>
                 )}
                 {result.url ? (
                   <>
@@ -147,29 +158,44 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
                   </>
                 ) : (
                   <>
-                    <div className="disclosure">
-                      <strong>
-                        <File size={16} />
-                        {artifact.title} · Local r{artifact.rev}
-                      </strong>
-                      <p>
-                        The title and all{' '}
-                        {files.length === 1 ? 'files in this revision' : files.length + ' files'} will go to{' '}
-                        <b>{target}</b>. Anyone with the link can read and copy them.
-                      </p>
-                      <ul aria-label="Included files">
-                        {files.map((name) => (
-                          <li key={name}>
-                            <bdi>{name}</bdi>
-                          </li>
-                        ))}
-                      </ul>
-                      <p>
-                        Check for secrets in every file. Comments, handoff notes and source references stay
-                        local.
-                      </p>
-                    </div>
-                    {confirm ? (
+                    {(!current || (update && confirm !== 'protect' && confirm !== 'revoke')) && (
+                      <div className="disclosure">
+                        <strong>
+                          <File size={16} />
+                          {artifact.title} · Local r{artifact.rev}
+                        </strong>
+                        <p>
+                          The title and all{' '}
+                          {files.length === 1 ? 'files in this revision' : files.length + ' files'} will go to{' '}
+                          <b>{target}</b>. Anyone with access can read and copy them.
+                        </p>
+                        <ul aria-label="Included files">
+                          {files.map((name) => (
+                            <li key={name}>
+                              <bdi>{name}</bdi>
+                            </li>
+                          ))}
+                        </ul>
+                        <p>
+                          Check for secrets in every file. Comments, handoff notes and source references stay
+                          local.
+                        </p>
+                      </div>
+                    )}
+                    {!current ? (
+                      <AccessForm
+                        busy={busy}
+                        publish={'Publish r' + artifact.rev + ' to ' + target + '?'}
+                        save={(settings) => run('publish', settings)}
+                      />
+                    ) : confirm === 'protect' ? (
+                      <AccessForm
+                        busy={busy}
+                        current={current}
+                        save={(settings) => run('protect', settings)}
+                        cancel={() => setConfirm(undefined)}
+                      />
+                    ) : confirm ? (
                       <>
                         <strong>
                           {confirm === 'revoke'
@@ -179,9 +205,7 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
                         <small className="quiet">
                           {confirm === 'revoke'
                             ? 'This stops new reads through this link. The server copy, history and any downloads remain.'
-                            : current
-                              ? 'This replaces the version everyone sees at the existing link.'
-                              : 'This creates a read-only link without a password or expiration.'}
+                            : 'This replaces the linked revision and keeps the current access settings.'}
                         </small>
                         <div className="row">
                           <button className="btn" disabled={busy} onClick={() => setConfirm(undefined)}>
@@ -192,29 +216,26 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
                             disabled={busy}
                             onClick={() => run(confirm)}
                           >
-                            {confirm === 'revoke'
-                              ? 'Confirm revoke'
-                              : current
-                                ? 'Confirm update'
-                                : 'Confirm publish'}
+                            {confirm === 'revoke' ? 'Confirm revoke' : 'Confirm update'}
                           </button>
                         </div>
                       </>
                     ) : (
                       <div className="row">
-                        {current && (
-                          <button className="btn danger" disabled={busy} onClick={() => setConfirm('revoke')}>
-                            Revoke link
-                          </button>
-                        )}
-                        {current?.sourceRev !== artifact.rev && (
+                        <button className="btn" disabled={busy} onClick={() => setConfirm('protect')}>
+                          Edit access
+                        </button>
+                        <button className="btn danger" disabled={busy} onClick={() => setConfirm('revoke')}>
+                          Revoke link
+                        </button>
+                        {update && (
                           <button
                             className="btn primary"
                             disabled={busy}
                             onClick={() => setConfirm('publish')}
                           >
                             <Upload size={15} />
-                            {label}
+                            Update link
                           </button>
                         )}
                       </div>

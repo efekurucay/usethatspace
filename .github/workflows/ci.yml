@@ -23,6 +23,24 @@ jobs:
       - run: docker build -t usethatspace:test .
       - run: node scripts/verify-compose.mjs
 
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            cloudflare/package-lock.json
+      - run: npm ci
+      - run: npm --prefix cloudflare ci
+      - run: npm --prefix cloudflare run check
+      - run: npm --prefix cloudflare test
+
   desktop:
     strategy:
       fail-fast: false

@@ -1,0 +1,28 @@
+.api-review {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.api-review p {
+  margin: 0;
+}
+.api-host {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.api-host svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.api-review code {
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: 12px/1.6 var(--mono);
+  user-select: all;
+}
+.api-review .row {
+  justify-content: flex-end;
+}

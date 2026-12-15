@@ -4,7 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { parseGrid } from '../src/grid.js';
-import { registerSheetTools } from '../src/sheet.js';
+import { registerSheetRead, registerSheetEdit } from '../src/sheet.js';
 import { Store } from '../src/store.js';
 
 const files = {
@@ -26,7 +26,8 @@ async function fixture(t: TestContext) {
     await server.close();
     store.close();
   });
-  registerSheetTools(server, store, 'Analyst');
+  registerSheetRead(server, store);
+  registerSheetEdit(server, store, 'Analyst');
   await server.connect(b);
   await client.connect(a);
   const draft = { title: 'Budget', summary: '', space: 'Home', sources: [], entry: 'main.csv', files };

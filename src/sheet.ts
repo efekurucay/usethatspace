@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { parseGrid, printGrid } from './grid.js';
-import { type Artifact, type Library, Problem } from './model.js';
+import { type Artifact, type Service, Problem } from './model.js';
 import { respond } from './tool-result.js';
 import { filename, revision } from './validate.js';
 
@@ -43,7 +43,7 @@ function sheet(artifact: Artifact, path = artifact.entry) {
   }
 }
 
-export function registerSheetTools(server: McpServer, store: Library, agent: string): void {
+export function registerSheetRead(server: McpServer, store: Pick<Service, 'get'>): void {
   server.registerTool(
     'sheet_read',
     {
@@ -53,7 +53,7 @@ export function registerSheetTools(server: McpServer, store: Library, agent: str
       inputSchema: { ...target, range: z.string().max(15) },
     },
     ({ id, path, range }) =>
-      respond(() => {
+      respond(async () => {
         const addresses = range.split(':');
         if (addresses.length > 2) throw new Problem(400, 'Use A1 or A1:C5');
         const { row, column } = position(addresses[0]);
@@ -61,7 +61,7 @@ export function registerSheetTools(server: McpServer, store: Library, agent: str
         const height = end.row - row + 1;
         const width = end.column - column + 1;
         checkBounds(row, column, height, width);
-        const artifact = store.get(id);
+        const artifact = await store.get(id);
         const tab = sheet(artifact, path);
         const values = Array.from({ length: height }, (_, y) =>
           Array.from({ length: width }, (_, x) => tab.rows[row + y]?.[column + x] ?? ''),
@@ -71,7 +71,9 @@ export function registerSheetTools(server: McpServer, store: Library, agent: str
         return output;
       }),
   );
+}
 
+export function registerSheetEdit(server: McpServer, store: Service, agent: string): void {
   server.registerTool(
     'sheet_edit',
     {
@@ -88,14 +90,14 @@ export function registerSheetTools(server: McpServer, store: Library, agent: str
       },
     },
     ({ id, path, cell, baseRev, values }) =>
-      respond(() => {
+      respond(async () => {
         const { row, column } = position(cell);
         const width = values[0].length;
         if (values.some((line) => line.length !== width))
           throw new Problem(400, 'Expected rectangular values');
         checkBounds(row, column, values.length, width);
         checkSize(values);
-        const artifact = store.get(id);
+        const artifact = await store.get(id);
         if (artifact.rev !== baseRev) throw new Problem(409, 'Revision conflict. Read the range again.');
         const tab = sheet(artifact, path);
         while (tab.rows.length < row + values.length) tab.rows.push(['']);
@@ -107,7 +109,7 @@ export function registerSheetTools(server: McpServer, store: Library, agent: str
         const text = printGrid(tab.rows, tab.delimiter);
         if (text.length > 2_000_000) throw new Problem(413, 'Sheet exceeds 2M characters');
         if (binary.test(text)) throw new Problem(400, 'Sheet cannot start with a binary data URL');
-        const saved = store.update(id, baseRev, { files: { [tab.path]: text } }, agent);
+        const saved = await store.update(id, baseRev, { files: { [tab.path]: text } }, agent);
         return {
           id,
           path: tab.path,

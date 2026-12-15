@@ -41,7 +41,7 @@ test('backup CLI copies committed workspace state while the owner connection is 
   assert.equal(result.status, 0, result.stderr);
   if (process.platform !== 'win32') assert.equal(statSync(out).mode & 0o777, 0o600);
 
-  owner.revoke(first.id, link.id);
+  owner.revoke(first.id, link.id, link.accessTag);
   owner.update(first.id, 2, { files: { 'notes.md': 'Three' } }, 'Owner');
   const restored = new Store(out);
   t.after(() => restored.close());

@@ -4,6 +4,56 @@ function template(title: string, entry: string, text: string) {
   return { title, entry, files: { [entry]: text } };
 }
 
+export const reactStarter = template(
+  'Counter',
+  'App.tsx',
+  `import { useState } from 'react';
+
+export default function Counter() {
+  const [count, setCount] = useState<number>(0);
+  const [version, setVersion] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  async function sync(save: boolean) {
+    setBusy(true);
+    try {
+      const storage = window.space.storage;
+      const data = save && version !== null
+        ? await storage.write({ count }, version)
+        : await storage.read();
+      if (data.version > 0 && (!Number.isSafeInteger(data.value?.count) || Object.keys(data.value).length !== 1))
+        throw new Error('This app already has different data. Use a new artifact for the counter.');
+      setCount(data.value?.count ?? 0);
+      setVersion(data.version);
+      setMessage(save ? 'Count saved.' : 'Count loaded.');
+    } catch (error) {
+      setVersion(null);
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main style={{ font: '16px system-ui', textAlign: 'center', marginTop: '12vh' }}>
+      <p>React playground</p>
+      <h1 style={{ fontSize: 64, margin: '12px 0' }}>{count}</h1>
+      <button disabled={busy} style={{ font: 'inherit', padding: '8px 20px' }}
+        onClick={() => { setCount(count + 1); setMessage(''); }}>Add one</button>
+      {window.space.canUseServices && (
+        <p>
+          <button disabled={busy} onClick={() => sync(false)}>Load saved count</button>{' '}
+          <button disabled={busy || version === null} onClick={() => sync(true)}>Save count</button>
+        </p>
+      )}
+      <p role="status">{message}</p>
+    </main>
+  );
+}
+`,
+);
+
 export const templates: Record<Kind, Pick<Draft, 'title' | 'entry' | 'files'>> = {
   html: template(
     'Field notes',

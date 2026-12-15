@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { secret } from '../src/access.js';
+import { apiDestination } from '../src/api-request.js';
 import { desktopRoutes, type DesktopHost } from '../src/desktop.js';
 import { application } from '../src/http.js';
 import { localDirectory } from '../src/local-data.js';
@@ -42,27 +43,44 @@ function workspaceSession(origin: string, key?: string) {
   isolated.webRequest.onBeforeRequest((details, reply) => {
     const target = new URL(details.url);
     if (['data:', 'blob:', 'about:'].includes(target.protocol)) return reply({});
-    const allowed =
-      target.origin === origin && (details.resourceType !== 'subFrame' || target.pathname === '/frame');
-    reply({ cancel: !allowed });
+    if (target.origin !== origin) {
+      const frame = details.frame;
+      // The trusted studio handles one-time approval. Sandboxed frames cannot initiate external traffic.
+      const permitted =
+        details.resourceType === 'xhr' &&
+        details.method === 'GET' &&
+        details.initiatorOrigin === origin &&
+        frame &&
+        !frame.parent &&
+        frame.origin === origin &&
+        /^\/a\/[a-f0-9-]{36}$/.test(new URL(frame.url).pathname) &&
+        apiDestination(details.url, origin);
+      return reply({ cancel: !permitted });
+    }
+    reply({ cancel: details.resourceType === 'subFrame' && target.pathname !== '/frame' });
   });
-  if (key)
-    isolated.webRequest.onBeforeSendHeaders((details, reply) => {
-      const target = new URL(details.url);
-      const headers = details.requestHeaders;
-      if (target.origin !== origin) return reply({ cancel: true });
-      // Only trusted shell requests may authenticate the private API.
-      if (
-        target.pathname.startsWith('/api/') &&
-        (!details.frame ||
-          details.frame.parent ||
-          details.frame.origin !== origin ||
-          details.resourceType !== 'xhr')
-      )
-        return reply({ cancel: true });
-      headers.Authorization = 'Bearer ' + key;
-      reply({ requestHeaders: headers });
-    });
+  isolated.webRequest.onBeforeSendHeaders((details, reply) => {
+    const target = new URL(details.url);
+    const headers = details.requestHeaders;
+    if (target.origin !== origin) {
+      for (const name of Object.keys(headers)) {
+        if (/^(authorization|cookie|referer|proxy-authorization)$/i.test(name)) delete headers[name];
+      }
+      return reply({ requestHeaders: headers });
+    }
+    if (!key) return reply({});
+    // Only trusted shell requests may authenticate the private API.
+    if (
+      target.pathname.startsWith('/api/') &&
+      (!details.frame ||
+        details.frame.parent ||
+        details.frame.origin !== origin ||
+        details.resourceType !== 'xhr')
+    )
+      return reply({ cancel: true });
+    headers.Authorization = 'Bearer ' + key;
+    reply({ requestHeaders: headers });
+  });
   isolated.on('will-download', (event, item, _contents, frame) => {
     const target = new URL(item.getURL());
     if (frame?.parent || (target.origin !== origin && target.protocol !== 'blob:')) event.preventDefault();

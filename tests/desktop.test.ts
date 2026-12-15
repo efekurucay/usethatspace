@@ -1,11 +1,12 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer, type Server } from 'node:http';
-import { secret } from '../src/access.js';
+import { digest, secret } from '../src/access.js';
 import { type DesktopHost, desktopRoutes } from '../src/desktop.js';
 import { application } from '../src/http.js';
 import { Problem } from '../src/model.js';
@@ -156,4 +157,64 @@ test('transfer reads the chosen revision and never follows redirects or sends ha
       files: { 'brief.md': 'Chosen' },
     },
   ]);
+});
+
+test('desktop sends access changes without files or passwords in the local profile', async (t) => {
+  const { directory, routes, host, store } = fixture(t);
+  const { id } = store.create(
+    {
+      kind: 'docs',
+      title: 'Client review',
+      space: 'Work',
+      summary: 'Private notes',
+      sources: [],
+      files: { 'brief.md': 'Review' },
+      entry: 'brief.md',
+    },
+    'owner',
+  );
+  const sent: { method: string; body: Record<string, unknown> }[] = [];
+  const shareId = randomUUID();
+  const published = { artifactId: randomUUID(), shareId, rev: 1, sourceRev: 1, accessTag: digest('first') };
+  const token = secret();
+  const password = secret();
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  const origin = await listen(
+    t,
+    createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk);
+      sent.push({ method: req.method!, body: JSON.parse(Buffer.concat(chunks).toString()) });
+      res.end(
+        JSON.stringify(
+          req.method === 'PUT'
+            ? { ...published, protected: true, expiresAt, token }
+            : { ...published, protected: false, expiresAt: null, accessTag: digest('changed') },
+        ),
+      );
+    }),
+  );
+  await routes('/api/desktop/servers', 'POST', { origin });
+  host.cookie = async () => 'uts=' + secret();
+  const call = (input: object) => routes('/api/desktop/publication', 'POST', { id, origin, ...input });
+  const draft = { action: 'publish', sourceRev: 1, expected: 0 };
+  await assert.rejects(() => call({ ...draft, password: 'short' }));
+  await assert.rejects(() => call({ ...draft, expiresAt: '2000-01-01T00:00:00Z' }));
+  assert.deepEqual(await call({ ...draft, password, expiresAt }), {
+    publication: { ...published, protected: true, expiresAt },
+    url: origin + '/s#' + token,
+  });
+  const guard = { expected: 1, expectedShareId: shareId, expectedTag: published.accessTag };
+  const policy = { ...guard, password: null, expiresAt: null };
+  await assert.rejects(() => call({ ...policy, action: 'protect', files: {} }));
+  await call({ ...policy, action: 'protect' });
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].body.password, password);
+  assert.equal(sent[0].body.expiresAt, expiresAt);
+  assert.equal(sent[0].body.summary, undefined);
+  assert.deepEqual(sent[1], { method: 'PATCH', body: policy });
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'workspaces.json'), 'utf8')), {
+    started: false,
+    servers: [origin],
+  });
 });

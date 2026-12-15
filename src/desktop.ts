@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { digest } from './access.js';
 import { type Library, Problem } from './model.js';
 import { revision } from './validate.js';
+import { accessTag, changeAccess, checkExpiration, newAccess } from './shares.js';
 
 const server = z
   .string()
@@ -31,17 +32,21 @@ const server = z
 const profile = z.strictObject({ origin: server });
 const settings = z.strictObject({ started: z.boolean(), servers: z.array(server).max(32) });
 const action = profile.extend({ id: z.string().uuid() });
-const guard = { expected: revision, expectedShareId: z.string().uuid() };
+const guard = { expected: revision, expectedShareId: z.string().uuid(), expectedTag: accessTag };
 const transfer = z.union([
   action.extend({ action: z.literal('inspect') }),
   action.extend({ action: z.literal('revoke'), ...guard }),
-  action.extend({ action: z.literal('publish'), sourceRev: revision, expected: z.literal(0) }),
+  action.extend({ action: z.literal('protect'), ...guard, ...changeAccess }),
+  action.extend({ action: z.literal('publish'), sourceRev: revision, expected: z.literal(0), ...newAccess }),
   action.extend({ action: z.literal('publish'), sourceRev: revision, ...guard }),
 ]);
 
 const published = z.strictObject({
   artifactId: z.string().uuid(),
   shareId: z.string().uuid(),
+  protected: z.boolean(),
+  expiresAt: z.iso.datetime({ offset: true }).nullable(),
+  accessTag,
   rev: revision,
   sourceRev: revision,
 });
@@ -97,38 +102,34 @@ export function desktopRoutes(store: Library, directory: string, host: DesktopHo
   }
   async function publish(input: unknown) {
     const command = transfer.parse(input);
-    const { origin, id, action } = command;
+    const { origin, id, action, ...options } = command;
+    if ('expiresAt' in command) checkExpiration(command.expiresAt ?? null);
     requireSaved(origin);
     const cookie = await host.cookie(origin);
     requireSaved(origin);
     if (!cookie) throw signedOut();
     const key = digest(origin + '\n' + id);
-    let payload: unknown;
+    let payload: unknown = action === 'inspect' ? undefined : options;
     if (action === 'publish') {
-      const { title, kind, entry, files, rev } = store.get(id, command.sourceRev);
-      payload = {
-        title,
-        kind,
-        entry,
-        files,
-        sourceRev: rev,
-        expected: command.expected,
-        ...('expectedShareId' in command ? { expectedShareId: command.expectedShareId } : {}),
-      };
-    } else if (action === 'revoke') {
-      payload = { expected: command.expected, expectedShareId: command.expectedShareId };
+      const { title, kind, entry, files } = store.get(id, command.sourceRev);
+      payload = { title, kind, entry, files, ...options };
     }
     try {
       const response = await fetch(origin + '/api/publications/' + key, {
         redirect: 'error',
         signal: AbortSignal.timeout(30000),
-        method: action === 'inspect' ? 'GET' : action === 'revoke' ? 'DELETE' : 'PUT',
+        method: { inspect: 'GET', revoke: 'DELETE', protect: 'PATCH', publish: 'PUT' }[action],
         headers: { cookie, origin, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
       if (!response.ok) {
         await response.body?.cancel();
         if (response.status === 401 || response.status === 403) throw signedOut();
+        if (response.status === 400)
+          throw new Problem(
+            400,
+            'The server rejected these settings. Check the expiration and server version.',
+          );
         if (response.status === 409)
           throw new Problem(409, 'Publication changed. Check the server again before updating.');
         if (response.status === 404)

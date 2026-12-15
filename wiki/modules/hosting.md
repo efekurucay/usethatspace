@@ -8,6 +8,7 @@ Use one writable service per database and a persistent local filesystem. Node se
 | --- | --- |
 | UTS_OWNER_TOKEN | Required. Long random sign-in secret for the owner. |
 | UTS_AGENT_DEFAULT | Created by setup. Optional at runtime. Use a distinct key per trusted agent via UTS_AGENT_NAME. |
+| UTS_REVIEWERS | Optional secret JSON array of read-only [space credentials](agents.md#review-one-space). |
 | UTS_ORIGIN | Exact canonical browser origin. Default http://127.0.0.1:8787. No path or trailing slash. |
 | UTS_HOST | Listen address. Native default 127.0.0.1. Container listens on all internal interfaces and Compose publishes on host loopback. |
 | UTS_PORT | Native default 8787. Compose assumes this internal port. |

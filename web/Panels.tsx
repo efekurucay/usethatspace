@@ -1,17 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import {
-  Check,
-  CircleCheck,
-  Clock,
-  LockKeyhole,
-  RefreshCw,
-  RotateCcw,
-  Send,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import { Check, CircleCheck, LockKeyhole, RefreshCw, RotateCcw, Send, ShieldCheck, X } from 'lucide-react';
 import { Problem, type Artifact, type Comment, type Note, type Revision, type Share } from '../src/model.js';
 import { Age, Copy, dateText, Modal, Notice, reason, request, root } from './ui.js';
+import { AccessForm, describeAccess, type AccessSettings } from './LinkAccess.js';
 import { Comparison } from './Comparison.js';
 
 export function InfoPanel({
@@ -464,47 +455,38 @@ export function Sharing({ artifact }: { artifact: Artifact }) {
     };
   }, [url, epoch]);
 
-  async function create(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fields = new FormData(e.currentTarget);
-    const password = String(fields.get('password') || '') || undefined;
-    const date = String(fields.get('expiresAt') || '');
-    if (date && !(Date.parse(date) > Date.now())) {
-      setError('Expiration must be in the future.');
-      return;
-    }
+  async function change(share?: Share, access?: AccessSettings, revoke = false) {
     setBusy(true);
     setError('');
     try {
-      const share = await request<Share & { token: string }>(url, 'POST', {
-        rev: artifact.rev,
-        password,
-        expiresAt: date ? new Date(date).toISOString() : null,
-      });
-      setLink({ id: share.id, value: location.origin + '/s#' + share.token });
+      if (!share) {
+        const created = await request<Share & { token: string }>(url, 'POST', {
+          rev: artifact.rev,
+          ...access,
+        });
+        setLink({ id: created.id, value: location.origin + '/s#' + created.token });
+      } else {
+        await request(url + '/' + share.id, revoke ? 'DELETE' : 'PATCH', {
+          expectedTag: share.accessTag,
+          ...(revoke ? {} : (access ?? { rev: artifact.rev })),
+        });
+        if (revoke && link?.id === share.id) setLink(undefined);
+      }
+      setPending('');
       setEpoch((i) => i + 1);
     } catch (e) {
       setError(reason(e));
-      setBusy(false);
+      if (e instanceof Problem && (e.status === 409 || e.status === 404)) {
+        setPending('');
+        setEpoch((i) => i + 1);
+      } else setBusy(false);
     }
   }
-  async function edit(share: Share, operation: 'PATCH' | 'DELETE') {
+
+  function edit(share: Share, operation: 'PATCH' | 'DELETE') {
     const confirmId = operation + share.id;
-    if (pending !== confirmId) {
-      setPending(confirmId);
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      await request(url + '/' + share.id, operation, operation === 'PATCH' ? { rev: artifact.rev } : {});
-      if (operation === 'DELETE' && link?.id === share.id) setLink(undefined);
-      setEpoch((i) => i + 1);
-      setPending('');
-    } catch (e) {
-      setError(reason(e));
-      setBusy(false);
-    }
+    if (pending !== confirmId) setPending(confirmId);
+    else void change(share, undefined, operation === 'DELETE');
   }
 
   return (
@@ -542,26 +524,9 @@ export function Sharing({ artifact }: { artifact: Artifact }) {
           </div>
         </div>
       ) : (
-        <form className="form-stack" onSubmit={create}>
-          <label className="field">
-            Password (optional)
-            <input
-              type="password"
-              name="password"
-              placeholder="At least 8 characters"
-              minLength={8}
-              maxLength={256}
-              autoComplete="new-password"
-            />
-          </label>
-          <label className="field">
-            Expires (optional, local time)
-            <input type="datetime-local" name="expiresAt" />
-          </label>
-          <button disabled={busy} className="btn primary">
-            Create link
-          </button>
-        </form>
+        !pending.startsWith('access') && (
+          <AccessForm busy={busy} save={(settings) => change(undefined, settings)} />
+        )
       )}
       {shares.length > 0 && (
         <div>
@@ -573,28 +538,43 @@ export function Sharing({ artifact }: { artifact: Artifact }) {
                 <strong>
                   Revision {share.rev} · {share.id.slice(0, 8)} {share.protected && <LockKeyhole size={13} />}
                 </strong>
-                <small>
-                  <Clock size={13} />
-                  {share.expiresAt
-                    ? (expired ? 'Expired ' : 'Expires ') + dateText(share.expiresAt)
-                    : 'No expiration'}
-                </small>
-                <div className="row">
-                  {artifact.rev !== share.rev && !expired && (
-                    <button className="btn small" disabled={busy} onClick={() => edit(share, 'PATCH')}>
-                      <RefreshCw size={13} />
-                      {pending === 'PATCH' + share.id ? 'Confirm update' : 'Update to r' + artifact.rev}
+                <small>{describeAccess(share)}</small>
+                {pending === 'access' + share.id ? (
+                  <AccessForm
+                    current={share}
+                    busy={busy}
+                    save={(settings) => change(share, settings)}
+                    cancel={() => setPending('')}
+                  />
+                ) : (
+                  <div className="row">
+                    <button
+                      className="btn small"
+                      disabled={busy}
+                      onClick={() => setPending('access' + share.id)}
+                    >
+                      Edit access
                     </button>
-                  )}
-                  <button className="btn small danger" disabled={busy} onClick={() => edit(share, 'DELETE')}>
-                    {pending === 'DELETE' + share.id ? 'Confirm revoke' : 'Revoke'}
-                  </button>
-                  {pending.endsWith(share.id) && (
-                    <button className="icon" aria-label="Cancel" onClick={() => setPending('')}>
-                      <X size={15} />
+                    {artifact.rev !== share.rev && !expired && (
+                      <button className="btn small" disabled={busy} onClick={() => edit(share, 'PATCH')}>
+                        <RefreshCw size={13} />
+                        {pending === 'PATCH' + share.id ? 'Confirm update' : 'Update to r' + artifact.rev}
+                      </button>
+                    )}
+                    <button
+                      className="btn small danger"
+                      disabled={busy}
+                      onClick={() => edit(share, 'DELETE')}
+                    >
+                      {pending === 'DELETE' + share.id ? 'Confirm revoke' : 'Revoke'}
                     </button>
-                  )}
-                </div>
+                    {pending.endsWith(share.id) && (
+                      <button className="icon" aria-label="Cancel" onClick={() => setPending('')}>
+                        <X size={15} />
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

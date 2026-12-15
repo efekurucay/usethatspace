@@ -8,7 +8,13 @@ The [MCP server](../../src/tools.ts) runs in the workspace process. It uses the 
 
 Use a random 32-byte secret per trusted client. The server reads environment variables beginning with `UTS_AGENT_`. For example, `UTS_AGENT_RESEARCHER` signs changes as `researcher`. Start or restart the service to load keys. Remove a key and restart to revoke it. The setup command creates an agent named `default`.
 
-Set your client's Streamable HTTP endpoint to `https://space.example.org/mcp` or the local loopback URL ending in `/mcp`. Supply the authorized agent credential in the Authorization bearer header using a client secret store. The service accepts fixed secrets, without dynamic OAuth registration. A web session cannot authorize an MCP call. Agent credentials grant read and edit access to **all** spaces, including the archive. Only the owner can manage publication.
+Set your client's Streamable HTTP endpoint to `https://space.example.org/mcp` or the local loopback URL ending in `/mcp`. Supply the authorized agent credential in the Authorization bearer header using a client secret store. The service accepts fixed secrets, without dynamic OAuth registration. A web session cannot authorize an MCP call. Regular `UTS_AGENT_*` credentials grant read and edit access to **all** artifact files, including the archive. Only the owner can manage publication. Private app data is unavailable over MCP.
+
+### Review one space
+
+To give a remote MCP client limited visibility, set the optional `UTS_REVIEWERS` secret to a JSON array of objects with `space` and `token` fields. For example, replace the placeholder in `[{"space":"Design","token":"REPLACE_WITH_A_FRESH_RANDOM_TOKEN"}]`. Never reuse an agent or owner token. Generate 32 random bytes per credential and encode them as hex. Supply the reviewer token as the MCP bearer credential. Restart or redeploy after changes.
+
+[Reviewer tools](../../src/tools.ts) expose only `artifact_guide`, `artifact_search`, `artifact_inspect`, `artifact_read` and `sheet_read`. This includes files, source references and metadata for every active head in that exactly named space. Moving an artifact to that name grants access. Moving it away or archiving it removes future access. Requests for past revisions, edits, history, inbox and comments are excluded. This restriction applies to hosted MCP only. Local stdio processes operate with the user's OS permissions.
 
 ## Stdio clients
 

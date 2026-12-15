@@ -28,7 +28,7 @@ Open **History** to inspect a saved revision. **Compare with current** [compares
 
 **Name checkpoint** attaches a private label of up to 80 characters to a selected revision. Renaming and removal require the expected label. If another edit wins, reload the label before retrying. These actions leave artifact contents, revision numbers and links untouched.
 
-**Share** opens a review dialog with the precise revision and a list of included paths. **Create link** grants read access to all files at that revision. Optional password and local expiration settings apply to this link. The raw link is displayed once. Copy it before leaving. Updating an existing link to the current revision or revoking it requires a second click.
+**Share** opens a review dialog with the precise revision and a list of included paths. **Create link** grants read access to all files at that revision. Optional password and local expiration settings apply to this link. The raw link is displayed once. Copy it before leaving. Choose **Edit access** to add, change or remove a password or expiration. Review the settings before **Confirm access**. This keeps the URL and revision intact. Extending an expired link restores access for people who retained the URL and any required password. Updating a link to the current revision preserves these settings. Both revision updates and revocations require confirmation. A concurrent change invalidates the reviewed [link guard](publication.md).
 
 ## Invariants and failures
 

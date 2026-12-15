@@ -16,11 +16,16 @@ Use That Space is a local or self-hosted library of editable work shared by a pe
 - [Delivery plan and verification gates](roadmap.md)
 - [ADR-001 Single owner, self-hosted workspace](decisions/ADR-001-workspace.md)
 - [ADR-002 Desktop and server boundaries](decisions/ADR-002-desktop.md)
+- [ADR-003 App permissions and hosted persistence](decisions/ADR-003-app-services.md)
 
 ## Module contracts
 
 | Module | Read when working on |
 | --- | --- |
+| [Private app data](modules/app-data.md) | Saved JSON, consent, revision guards and exclusions |
+| [React and npm](modules/react.md) | JSX and TSX entries, offline compilation and local dependencies |
+| [External API permission](modules/api-access.md) | Explicit approval and browser request restrictions |
+| [Cloudflare hosting](modules/cloudflare.md) | Worker build, D1 setup, R2 storage and verification |
 | [Desktop runtime](modules/desktop.md) | Native packaging, device identity, process lifetime and verification |
 | [Desktop workspace](modules/desktop-ui.md) | Local setup, server windows and publication controls |
 | [Local MCP](modules/local-mcp.md) | Offline agent configuration and data directories |

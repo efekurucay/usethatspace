@@ -2,6 +2,10 @@
 
 | Path | Responsibility |
 | --- | --- |
+| cloudflare/ | Worker entrypoint, D1 schema and adapter, private R2 files, local integration test |
+| src/records.ts | Query and revision rules common to SQLite and D1 |
+| src/app-data.ts | JSON state limits, optimistic versions and response contract |
+| web/Preview.tsx and src/frame.ts | Sandboxed application port and per-preview permission checks |
 | desktop/ | Electron windows, session isolation, native packaging and packaged tests |
 | src/desktop.ts | Local workspace settings and outbound publication |
 | src/local-data.ts and src/local-mcp.ts | OS data location and direct stdio agent access |

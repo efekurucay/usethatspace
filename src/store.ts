@@ -1,6 +1,8 @@
+import { asData, dataConflict, encodeData } from './app-data.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { DatabaseSync, type SQLOutputValue } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { Problem } from './model.js';
+import { asShare, checkExpiration } from './shares.js';
 import type {
   Artifact,
   Comment,
@@ -18,7 +20,18 @@ import type {
   Revision,
   Share,
 } from './model.js';
-import { querySchema, validateDraft } from './validate.js';
+import {
+  asRevision,
+  asComment,
+  page,
+  catalogQuery,
+  searchText,
+  snapshot,
+  nextRevision,
+  patchArtifact,
+  changedFiles,
+} from './records.js';
+import { validateDraft } from './validate.js';
 
 const schema = `
   PRAGMA busy_timeout = 3000;
@@ -42,6 +55,11 @@ const schema = `
     id TEXT UNIQUE NOT NULL,
     head INTEGER NOT NULL,
     FOREIGN KEY (id, head) REFERENCES revisions(artifactId, rev)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS app_data (
+    artifactId TEXT PRIMARY KEY REFERENCES artifacts(id),
+    version INTEGER NOT NULL CHECK (version > 0),
+    body TEXT NOT NULL
   ) STRICT;
   CREATE VIRTUAL TABLE IF NOT EXISTS catalog USING fts5(
     title, summary, space, kind, sources, paths, id, tokenize='unicode61 remove_diacritics 2'
@@ -90,42 +108,6 @@ const schema = `
   ) STRICT;
 `;
 
-type Row = Record<string, SQLOutputValue>;
-
-function asRevision(row: Row): Revision {
-  const { rev, author, updatedAt } = JSON.parse(String(row.info)) as Info;
-  return {
-    rev,
-    author,
-    createdAt: updatedAt,
-    changed: JSON.parse(String(row.changed)),
-    ...(row.label ? { label: String(row.label) } : {}),
-  };
-}
-
-function asShare(row: Row): Share {
-  return {
-    id: String(row.id),
-    rev: Number(row.rev),
-    expiresAt: row.expiresAt as string | null,
-    protected: row.passwordHash !== null,
-  };
-}
-
-function asComment(row: Row): Comment {
-  return { ...JSON.parse(String(row.body)), resolved: Boolean(row.resolved) };
-}
-
-// unicode61 folds dotted I, but leaves Turkish dotless i distinct from uppercase I.
-function searchText(text: string) {
-  return text.normalize('NFC').replaceAll('ı', 'i');
-}
-
-function page(limit?: number, offset = 0): [number, number] {
-  if (!querySchema.safeParse({ limit, offset }).success) throw new Problem(400, 'Invalid page');
-  return [limit ?? -1, offset];
-}
-
 export class Store implements Library {
   private readonly db: DatabaseSync;
 
@@ -157,39 +139,11 @@ export class Store implements Library {
   }
 
   list(query: Query = {}): Info[] {
-    const parsed = querySchema.safeParse(query);
-    if (!parsed.success) throw new Problem(400, 'Invalid search query');
-    const { q = '', space, kind, archived = false, favorite, limit = 100, offset = 0 } = parsed.data;
-    // Treat query text as terms, never as an FTS expression.
-    const terms = searchText(q).match(/[\p{L}\p{N}]+/gu) ?? [];
-    if (q.trim() && !terms.length) return [];
-    const expression = terms.map((term) => `"${term}"*`).join(' AND ');
-    const rows = this.db.prepare(`
-      SELECT r.info FROM artifacts a
-      JOIN revisions r ON (r.artifactId, r.rev) = (a.id, a.head)
-      ${expression ? 'JOIN catalog ON catalog.rowid = a.searchId' : ''}
-      WHERE json_extract(r.info, '$.archived') = ?
-        AND (? IS NULL OR json_extract(r.info, '$.favorite') = ?)
-        AND (? IS NULL OR json_extract(r.info, '$.space') = ?)
-        AND (? IS NULL OR json_extract(r.info, '$.kind') = ?)
-        ${expression ? 'AND catalog MATCH ?' : ''}
-      ORDER BY ${expression ? 'bm25(catalog, 8, 4, 2, 1, 1, 1, 8),' : ''} r.rowid DESC
-      LIMIT ? OFFSET ?
-    `);
-    const flag = favorite == null ? null : Number(favorite);
-    return rows
-      .all(
-        Number(archived),
-        flag,
-        flag,
-        space ?? null,
-        space ?? null,
-        kind ?? null,
-        kind ?? null,
-        ...(expression ? [expression] : []),
-        limit,
-        offset,
-      )
+    const search = catalogQuery(query);
+    if (!search) return [];
+    return this.db
+      .prepare(search.sql)
+      .all(...search.params)
       .map((row) => JSON.parse(String(row.info)));
   }
 
@@ -228,12 +182,42 @@ export class Store implements Library {
     return { ...info, files };
   }
 
+  readData(id: string, rev: number) {
+    const row = this.db
+      .prepare(
+        `
+      SELECT d.version, d.body, a.head, r.info FROM artifacts a
+      JOIN revisions r ON (a.id, a.head) = (r.artifactId, r.rev)
+      LEFT JOIN app_data d ON a.id = d.artifactId WHERE a.id = ?
+    `,
+      )
+      .get(id);
+    if (!row || JSON.parse(String(row.info)).kind !== 'html') throw new Problem(404, 'Web app not found');
+    if (row.head !== rev) throw dataConflict();
+    return asData(row);
+  }
+
+  writeData(id: string, rev: number, expected: number, value: unknown) {
+    const body = encodeData(value);
+    return this.write(() => {
+      if (this.readData(id, rev).version !== expected) throw dataConflict();
+      this.db
+        .prepare(
+          `
+        INSERT INTO app_data (artifactId, version, body) VALUES (?, ?, ?)
+        ON CONFLICT(artifactId) DO UPDATE SET version=excluded.version, body=excluded.body
+      `,
+        )
+        .run(id, expected + 1, body);
+      return { version: expected + 1, value };
+    });
+  }
+
   private append(next: Artifact, base?: Artifact): Artifact {
     validateDraft(next);
     const { files, ...info } = next;
     const { id, rev, title, summary, space, kind, sources } = info;
-    const paths = new Set([...Object.keys(base?.files ?? {}), ...Object.keys(files)]);
-    const changed = [...paths].filter((path) => files[path] !== base?.files[path]).sort();
+    const changed = changedFiles(next, base);
     this.db
       .prepare('INSERT INTO revisions (artifactId, rev, info, changed) VALUES (?, ?, ?, ?)')
       .run(id, rev, JSON.stringify(info), JSON.stringify(changed));
@@ -277,20 +261,7 @@ export class Store implements Library {
   }
 
   private snapshot(draft: Draft, author: string, base?: Artifact): Artifact {
-    const now = new Date().toISOString();
-    return this.append(
-      {
-        ...draft,
-        id: base?.id ?? randomUUID(),
-        rev: (base?.rev ?? 0) + 1,
-        createdAt: base?.createdAt ?? now,
-        updatedAt: now,
-        author,
-        archived: false,
-        favorite: false,
-      },
-      base,
-    );
+    return this.append(snapshot(draft, author, base), base);
   }
 
   create(draft: Draft, author: string): Artifact {
@@ -302,30 +273,12 @@ export class Store implements Library {
       const base = this.get(id);
       if (base.rev !== baseRev)
         throw new Problem(409, `Revision conflict. Read revision ${base.rev} before retrying.`);
-      return this.append(
-        {
-          ...edit(base),
-          id,
-          kind: base.kind,
-          rev: base.rev + 1,
-          createdAt: base.createdAt,
-          updatedAt: new Date().toISOString(),
-          author,
-        },
-        base,
-      );
+      return this.append(nextRevision(base, edit(base), author), base);
     });
   }
 
   update(id: string, baseRev: number, patch: Patch, author: string): Artifact {
-    return this.revise(id, baseRev, author, (base) => {
-      const files = new Map(Object.entries(base.files));
-      for (const [path, value] of Object.entries(patch.files ?? {})) {
-        if (value === null) files.delete(path);
-        else files.set(path, value);
-      }
-      return { ...base, ...patch, files: Object.fromEntries(files) };
-    });
+    return this.revise(id, baseRev, author, (base) => patchArtifact(base, patch));
   }
 
   history(id: string, since = 0, limit?: number, offset?: number): Revision[] {
@@ -438,18 +391,14 @@ export class Store implements Library {
     const row = this.db
       .prepare(
         `
-      SELECT s.artifactId, p.shareId, s.rev, p.sourceRev
+      SELECT s.artifactId, s.id, s.rev, p.sourceRev, s.passwordHash, s.expiresAt
       FROM publications p JOIN shares s ON p.shareId = s.id WHERE p.key = ?
     `,
       )
       .get(key);
     if (!row) return null;
-    return {
-      artifactId: String(row.artifactId),
-      shareId: String(row.shareId),
-      rev: Number(row.rev),
-      sourceRev: Number(row.sourceRev),
-    };
+    const { id: shareId, ...access } = asShare(row);
+    return { artifactId: String(row.artifactId), shareId, ...access, sourceRev: Number(row.sourceRev) };
   }
 
   publish(key: string, input: PublicationWrite): Publication {
@@ -460,13 +409,18 @@ export class Store implements Library {
       if ('tokenHash' in input) {
         if (current) throw new Problem(409, 'This artifact is already published. Refresh its publication.');
         const copy = this.snapshot(draft, 'owner');
-        const grant = this.share(copy.id, copy.rev, input.tokenHash, null, null);
+        const grant = this.share(copy.id, copy.rev, input.tokenHash, input.passwordHash, input.expiresAt);
         this.db
           .prepare('INSERT INTO publications (key,shareId,publishedRev,sourceRev) VALUES (?, ?, ?, ?)')
           .run(key, grant.id, copy.rev, sourceRev);
-        return { artifactId: copy.id, shareId: grant.id, rev: copy.rev, sourceRev };
+        return this.publication(key)!;
       }
-      if (!current || current.shareId !== input.expectedShareId || current.rev !== input.expected)
+      if (
+        !current ||
+        current.shareId !== input.expectedShareId ||
+        current.rev !== input.expected ||
+        current.accessTag !== input.expectedTag
+      )
         throw new Problem(409, 'The publication changed. Refresh it before updating.');
       const base = this.get(current.artifactId);
       if (base.rev !== input.expected || base.kind !== kind)
@@ -478,20 +432,23 @@ export class Store implements Library {
       if (!result.changes)
         throw new Problem(409, 'The link was repinned on the server. Review it before publishing again.');
       const copy = this.snapshot(draft, 'owner', base);
-      this.repin(copy.id, current.shareId, copy.rev);
-      return { ...current, rev: copy.rev, sourceRev };
+      this.db.prepare('UPDATE shares SET rev = ? WHERE id = ?').run(copy.rev, current.shareId);
+      return this.publication(key)!;
     });
   }
 
   unpublish(key: string, target: PublicationTarget): void {
-    const result = this.db
-      .prepare(
-        `
-      DELETE FROM shares WHERE id = ? AND rev = ? AND id = (SELECT shareId FROM publications WHERE key = ?)
-    `,
+    this.write(() => {
+      const current = this.publication(key);
+      if (
+        !current ||
+        current.shareId !== target.expectedShareId ||
+        current.rev !== target.expected ||
+        current.accessTag !== target.expectedTag
       )
-      .run(target.expectedShareId, target.expected, key);
-    if (!result.changes) throw new Problem(409, 'The publication changed. Refresh it before revoking.');
+        throw new Problem(409, 'The publication changed. Refresh it before revoking.');
+      this.db.prepare('DELETE FROM shares WHERE id = ?').run(current.shareId);
+    });
   }
 
   shares(id: string): Share[] {
@@ -510,16 +467,14 @@ export class Store implements Library {
     expiresAt: string | null,
   ): Share {
     this.info(id, rev);
-    if (expiresAt !== null && !(Date.parse(expiresAt) > Date.now())) {
-      throw new Problem(400, 'Expiration must be in the future');
-    }
+    checkExpiration(expiresAt);
     const shareId = randomUUID();
     this.db
       .prepare(
         'INSERT INTO shares (id, artifactId, rev, tokenHash, passwordHash, expiresAt) VALUES (?, ?, ?, ?, ?, ?)',
       )
       .run(shareId, id, rev, tokenHash, passwordHash, expiresAt);
-    return { id: shareId, rev, expiresAt, protected: passwordHash !== null };
+    return asShare({ id: shareId, rev, expiresAt, passwordHash });
   }
 
   grant(tokenHash: string): Grant {
@@ -536,21 +491,47 @@ export class Store implements Library {
     };
   }
 
-  repin(id: string, shareId: string, rev: number): Share {
-    this.info(id, rev);
+  private reviewedShare(id: string, shareId: string, expectedTag: string) {
     const row = this.db
-      .prepare(
-        `
-      UPDATE shares SET rev = ? WHERE artifactId = ? AND id = ? RETURNING id, rev, expiresAt, passwordHash
-    `,
-      )
-      .get(rev, id, shareId);
+      .prepare('SELECT id, rev, expiresAt, passwordHash FROM shares WHERE artifactId = ? AND id = ?')
+      .get(id, shareId);
     if (!row) throw new Problem(404, 'Share not found');
-    return asShare(row);
+    if (asShare(row).accessTag !== expectedTag)
+      throw new Problem(409, 'Link settings changed. Review the current link and try again.');
+    return row;
   }
 
-  revoke(id: string, shareId: string): void {
-    const result = this.db.prepare('DELETE FROM shares WHERE artifactId = ? AND id = ?').run(id, shareId);
-    if (!result.changes) throw new Problem(404, 'Share not found');
+  protect(
+    id: string,
+    shareId: string,
+    expectedTag: string,
+    passwordHash: string | null | undefined,
+    expiresAt: string | null,
+  ): Share {
+    return this.write(() => {
+      const row = this.reviewedShare(id, shareId, expectedTag);
+      checkExpiration(expiresAt);
+      const hash = passwordHash === undefined ? row.passwordHash : passwordHash;
+      this.db
+        .prepare('UPDATE shares SET passwordHash = ?, expiresAt = ? WHERE id = ?')
+        .run(hash, expiresAt, shareId);
+      return asShare({ ...row, passwordHash: hash, expiresAt });
+    });
+  }
+
+  repin(id: string, shareId: string, rev: number, expectedTag: string): Share {
+    return this.write(() => {
+      const row = this.reviewedShare(id, shareId, expectedTag);
+      this.info(id, rev);
+      this.db.prepare('UPDATE shares SET rev = ? WHERE id = ?').run(rev, shareId);
+      return asShare({ ...row, rev });
+    });
+  }
+
+  revoke(id: string, shareId: string, expectedTag: string): void {
+    this.write(() => {
+      this.reviewedShare(id, shareId, expectedTag);
+      this.db.prepare('DELETE FROM shares WHERE id = ?').run(shareId);
+    });
   }
 }

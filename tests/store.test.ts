@@ -201,21 +201,24 @@ test('share grants stay pinned independently of edits, restores and archive. Onl
   db.update(one.id, 1, { title: 'Draft' }, 'Owner');
   db.restore(one.id, 2, 1, 'Owner');
   db.update(one.id, 3, { archived: true }, 'Owner');
-  assert.deepEqual(db.shares(one.id), [{ id: link.id, rev: 1, protected: true, expiresAt: null }]);
+  assert.deepEqual(db.shares(one.id), [link]);
   assert.deepEqual(db.grant('token-digest'), {
     ...link,
     artifactId: one.id,
     passwordHash: 'password-digest',
   });
   assert.throws(() => db.grant(link.id), problem(404));
-  assert.throws(() => db.revoke(two.id, link.id), problem(404));
-  assert.throws(() => db.repin(two.id, link.id, 1), problem(404));
-  assert.throws(() => db.repin(one.id, link.id, 100), problem(404));
+  assert.throws(() => db.revoke(two.id, link.id, link.accessTag), problem(404));
+  assert.throws(() => db.repin(two.id, link.id, 1, link.accessTag), problem(404));
+  assert.throws(() => db.repin(one.id, link.id, 100, link.accessTag), problem(404));
   assert.throws(() => db.share(one.id, 100, 'unused', null, null), problem(404));
   assert.equal(db.grant('token-digest').rev, 1);
-  assert.deepEqual(db.repin(one.id, link.id, 2), { ...link, rev: 2 });
+  const moved = db.repin(one.id, link.id, 2, link.accessTag);
+  assert.notEqual(moved.accessTag, link.accessTag);
+  assert.deepEqual(moved, { ...link, rev: 2, accessTag: moved.accessTag });
   assert.equal(db.grant('token-digest').rev, 2);
-  db.revoke(one.id, link.id);
+  assert.throws(() => db.revoke(one.id, link.id, link.accessTag), problem(409));
+  db.revoke(one.id, link.id, moved.accessTag);
   assert.throws(() => db.grant('token-digest'), problem(404));
   assert.deepEqual(db.shares(one.id), []);
 });
@@ -302,4 +305,22 @@ test('agent inbox returns a bounded first page without consuming questions', (t)
     db.inbox('analyst').map((item) => item.id),
     ids.slice(1),
   );
+});
+
+test('expired links require a fresh policy and cannot modify another artifact', (t) => {
+  const db = memory(t);
+  const first = db.create(draft, 'Owner');
+  const second = db.create(draft, 'Owner');
+  const start = Date.UTC(2026, 0, 1);
+  t.mock.timers.enable({ apis: ['Date'], now: start });
+  const expiresAt = new Date(start + 100).toISOString();
+  const share = db.share(first.id, 1, 'expiring', 'password-digest', expiresAt);
+  t.mock.timers.tick(100);
+  assert.throws(() => db.grant('expiring'), problem(404));
+  assert.throws(() => db.protect(second.id, share.id, share.accessTag, null, null), problem(404));
+  assert.throws(() => db.protect(first.id, share.id, share.accessTag, null, expiresAt), problem(400));
+  const updated = db.protect(first.id, share.id, share.accessTag, undefined, null);
+  assert.equal(updated.protected, true);
+  assert.equal(db.grant('expiring').passwordHash, 'password-digest');
+  assert.equal(updated.rev, 1);
 });

@@ -16,6 +16,7 @@ An artifact has a stable UUID, a current revision number and an ordered history.
 | `revisions` | Immutable metadata, author, timestamps and the sorted paths added, changed or removed |
 | `files` and `blobs` | Each revision has a complete path map. Exact JSON-encoded text bodies share SHA-256 keys |
 | `checkpoints` | A private owner-assigned label on a committed revision, also visible to agents through history |
+| `app_data` | [Private JSON](app-data.md) per artifact with an independent write version |
 | `catalog` | FTS5 index of current metadata |
 | `comments` | Private notes on the selected revision or the head at submission, targeted questions, parent references and resolution state |
 | `publications` | Maps a device publication key to its hosted grant, last published remote revision and submitted source revision. Deleting the grant clears the mapping. |

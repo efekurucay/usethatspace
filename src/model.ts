@@ -61,17 +61,20 @@ export interface InboxItem extends Comment {
   title: string;
 }
 export type Note = Pick<Comment, 'text' | 'anchor' | 'agent' | 'parentId'>;
-export interface Share {
-  id: string;
-  rev: number;
+export interface LinkAccess {
+  accessTag: string;
   expiresAt: string | null;
   protected: boolean;
+}
+export interface Share extends LinkAccess {
+  id: string;
+  rev: number;
 }
 export interface Grant extends Share {
   artifactId: string;
   passwordHash: string | null;
 }
-export interface Publication {
+export interface Publication extends LinkAccess {
   artifactId: string;
   shareId: string;
   rev: number;
@@ -80,9 +83,11 @@ export interface Publication {
 export interface PublicationTarget {
   expected: number;
   expectedShareId: string;
+  expectedTag: string;
 }
 export type PublicationWrite = Pick<Draft, 'title' | 'entry' | 'files' | 'kind'> & { sourceRev: number } & (
-    PublicationTarget | { expected: 0; tokenHash: string }
+    | PublicationTarget
+    | { expected: 0; tokenHash: string; passwordHash: string | null; expiresAt: string | null }
   );
 export interface Query {
   q?: string;
@@ -101,7 +106,14 @@ export class Problem extends Error {
     super(message);
   }
 }
+export type Service = Awaitable<Library>;
+export type Awaitable<T> = {
+  [K in keyof T]: T[K] extends (...args: infer P) => infer R ? (...args: P) => R | Promise<R> : never;
+};
+
 export interface Library {
+  readData(id: string, rev: number): import('./app-data.js').AppData;
+  writeData(id: string, rev: number, expected: number, value: unknown): import('./app-data.js').AppData;
   close(): void;
   list(query: Query): Info[];
   create(draft: Draft, author: string): Artifact;
@@ -127,6 +139,13 @@ export interface Library {
     expiresAt: string | null,
   ): Share;
   grant(tokenHash: string): Grant;
-  repin(id: string, shareId: string, rev: number): Share;
-  revoke(id: string, shareId: string): void;
+  protect(
+    id: string,
+    shareId: string,
+    expectedTag: string,
+    passwordHash: string | null | undefined,
+    expiresAt: string | null,
+  ): Share;
+  repin(id: string, shareId: string, rev: number, expectedTag: string): Share;
+  revoke(id: string, shareId: string, expectedTag: string): void;
 }

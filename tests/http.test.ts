@@ -33,7 +33,13 @@ async function instance(t: TestContext) {
   // Use the assigned ephemeral port in the Host header, exactly as a configured deployment does.
   server.close();
   await once(server, 'close');
-  const active = application(store, { origin: url, owner, agents });
+  const reviewer = key();
+  const active = application(store, {
+    origin: url,
+    owner,
+    agents,
+    reviewers: JSON.stringify([{ space: 'Research', token: reviewer }]),
+  });
   active.listen(address.port, '127.0.0.1');
   await once(active, 'listening');
   t.after(() => {
@@ -75,7 +81,7 @@ async function instance(t: TestContext) {
       return JSON.parse((r.content as { text: string }[])[0].text);
     };
   }
-  return { send, login, connect, agents, owner };
+  return { send, login, connect, agents, owner, reviewer };
 }
 
 test('sessions isolate agent keys, reject foreign origins and expire on logout', async (t) => {
@@ -110,7 +116,9 @@ test('a password link stays on the reviewed revision until repinned, then stops 
   assert.equal((await view()).status, 401);
   assert.equal((await view('wrong')).status, 401);
   const links = await (await send(base + '/shares', 'GET', undefined, cookie)).json();
-  assert.deepEqual(links, [{ id: link.id, rev: 1, protected: true, expiresAt: null }]);
+  assert.deepEqual(links, [
+    { id: link.id, rev: 1, protected: true, expiresAt: null, accessTag: link.accessTag },
+  ]);
   const edited = await write('', 'PATCH', { baseRev: 1, title: 'Revision two' });
   assert.equal(edited.status, 200);
   const shared = await (await view(password)).json();
@@ -118,9 +126,11 @@ test('a password link stays on the reviewed revision until repinned, then stops 
   assert.equal(shared.summary, '');
   assert.deepEqual(shared.sources, []);
   assert.equal(shared.space, '');
-  assert.equal((await write('/shares/' + link.id, 'PATCH', { rev: 2 })).status, 200);
+  const repin = await write('/shares/' + link.id, 'PATCH', { rev: 2, expectedTag: link.accessTag });
+  assert.equal(repin.status, 200);
+  const { accessTag } = await repin.json();
   assert.equal((await (await view(password)).json()).title, 'Revision two');
-  assert.equal((await write('/shares/' + link.id, 'DELETE', {})).status, 200);
+  assert.equal((await write('/shares/' + link.id, 'DELETE', { expectedTag: accessTag })).status, 200);
   assert.equal((await view(password)).status, 404);
   const exported = await send(base + '/export?rev=1', 'GET', undefined, cookie);
   const archiveData = await exported.arrayBuffer();
@@ -259,7 +269,7 @@ test('only hosted owner sessions can inspect or release a desktop publication', 
     kind: draft.kind,
     files: draft.files,
   };
-  for (const method of ['GET', 'PUT', 'DELETE']) {
+  for (const method of ['GET', 'PUT', 'PATCH', 'DELETE']) {
     assert.equal(
       (
         await send(url, method, method === 'GET' ? undefined : command, '', {
@@ -281,8 +291,102 @@ test('only hosted owner sessions can inspect or release a desktop publication', 
   assert.equal(inspected.token, undefined);
   assert.equal((await send('/api/view', 'POST', { token: created.token })).status, 200);
   assert.equal(
-    (await send(url, 'DELETE', { expected: 1, expectedShareId: created.shareId }, cookie)).status,
+    (
+      await send(
+        url,
+        'DELETE',
+        { expected: 1, expectedShareId: created.shareId, expectedTag: created.accessTag },
+        cookie,
+      )
+    ).status,
     200,
   );
   assert.equal((await send('/api/view', 'POST', { token: created.token })).status, 404);
+});
+
+test('an owner can rotate or remove a link password without moving the share or granting access to agents', async (t) => {
+  const { send, login, agents } = await instance(t);
+  const cookie = await login();
+  const { id } = await (await send('/api/artifacts', 'POST', draft, cookie)).json();
+  const grants = '/api/artifacts/' + id + '/shares';
+  const { token, id: shareId, accessTag } = await (await send(grants, 'POST', { rev: 1 }, cookie)).json();
+  const url = grants + '/' + shareId;
+  const edit = (settings: unknown) => send(url, 'PATCH', settings, cookie);
+  const view = (password?: string) => send('/api/view', 'POST', { token, password });
+  const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+  const password = key();
+  const command = { expectedTag: accessTag, password, expiresAt };
+  assert.equal(
+    (await send(url, 'PATCH', command, '', { authorization: 'Bearer ' + agents.analyst })).status,
+    401,
+  );
+  assert.equal((await edit({ ...command, password: 'short' })).status, 400);
+  assert.equal((await edit({ ...command, rev: 1 })).status, 400);
+  assert.equal((await edit({ expiresAt })).status, 400);
+  assert.equal((await edit({ expectedTag: accessTag, expiresAt: '2000-01-01T00:00:00Z' })).status, 400);
+  assert.equal((await view()).status, 200);
+  const locked = await (await edit(command)).json();
+  assert.deepEqual(locked, { id: shareId, protected: true, rev: 1, expiresAt, accessTag: locked.accessTag });
+  assert.notEqual(locked.accessTag, accessTag);
+  assert.equal((await view()).status, 401);
+  assert.equal((await view(password)).status, 200);
+  assert.equal((await edit({ expectedTag: accessTag, password: null, expiresAt: null })).status, 409);
+  assert.equal((await edit({ expectedTag: accessTag, rev: 1 })).status, 409);
+  assert.equal((await send(url, 'DELETE', { expectedTag: accessTag }, cookie)).status, 409);
+  const extended = await (await edit({ expectedTag: locked.accessTag, expiresAt: null })).json();
+  assert.equal(extended.protected, true);
+  assert.equal(extended.expiresAt, null);
+  assert.equal((await view(password)).status, 200);
+  const replacement = key();
+  const rotated = await (
+    await edit({ expectedTag: extended.accessTag, password: replacement, expiresAt: null })
+  ).json();
+  assert.notEqual(rotated.accessTag, extended.accessTag);
+  assert.equal((await view(password)).status, 401);
+  assert.equal((await view(replacement)).status, 200);
+  const open = await (await edit({ expectedTag: rotated.accessTag, password: null, expiresAt: null })).json();
+  assert.equal(open.protected, false);
+  assert.equal((await view()).status, 200);
+  assert.equal((await send(url, 'DELETE', { expectedTag: open.accessTag }, cookie)).status, 200);
+  assert.equal((await view()).status, 404);
+});
+
+test('hosted reviewers can only read active heads of one space, even with a known ID', async (t) => {
+  const { send, connect, reviewer, login } = await instance(t);
+  const cookie = await login();
+  const headers = { authorization: 'Bearer ' + reviewer, accept: 'application/json, text/event-stream' };
+  const rpc = async (method: string, params = {}) =>
+    (await send('/mcp', 'POST', { id: 1, jsonrpc: '2.0', method, params }, '', headers)).json();
+  const available = (await rpc('tools/list')).result.tools.map((tool: { name: string }) => tool.name);
+  assert.deepEqual(available.sort(), [
+    'artifact_guide',
+    'artifact_inspect',
+    'artifact_read',
+    'artifact_search',
+    'sheet_read',
+  ]);
+  const read = await connect(reviewer);
+  const create = async (space: string) =>
+    (await send('/api/artifacts', 'POST', { ...draft, space }, cookie)).json();
+  const hidden = await create('Other');
+  const a = await create('Research');
+  assert.equal((await send('/api/artifacts', 'GET', undefined, '', headers)).status, 401);
+  assert.equal((await read('artifact_search', {})).length, 1);
+  assert.deepEqual(await read('artifact_search', { space: 'Other' }), []);
+  assert.equal((await read('artifact_inspect', { id: hidden.id }, true)).status, 404);
+  assert.equal((await read('sheet_read', { id: hidden.id, range: 'A1' }, true)).status, 404);
+  assert.equal((await read('artifact_read', { id: a.id, path: 'report.md' })).text, draft.files['report.md']);
+  const blocked = await rpc('tools/call', {
+    name: 'artifact_update',
+    arguments: { id: a.id, baseRev: 1, patch: { title: 'Write' } },
+  });
+  assert.ok(blocked.error || blocked.result.isError);
+  const update = async (id: string, patch: object) =>
+    assert.equal((await send('/api/artifacts/' + id, 'PATCH', { baseRev: 1, ...patch }, cookie)).status, 200);
+  await update(hidden.id, { space: 'Research' });
+  await update(a.id, { archived: true });
+  assert.equal((await read('artifact_inspect', { id: hidden.id, rev: 1 }, true)).status, 404);
+  assert.equal((await read('artifact_inspect', { id: hidden.id })).rev, 2);
+  assert.equal((await read('artifact_inspect', { id: a.id }, true)).status, 404);
+  assert.deepEqual(await read('artifact_search', { archived: true }), []);
 });

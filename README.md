@@ -11,7 +11,7 @@ An offline desktop app and self-hosted workspace for one person and their coding
 | | On this device | Self-hosted |
 | --- | --- | --- |
 | Open | Desktop app, no sign-in | Browser or a separate desktop window |
-| Storage | SQLite under your OS user account | SQLite on your server |
+| Storage | SQLite under your OS user account | SQLite on your server, or [Cloudflare D1 and R2](wiki/modules/cloudflare.md) |
 | Agent access | Local stdio, even when the window is closed | Authenticated HTTP MCP or stdio relay |
 | Sharing | Explicitly publish one saved snapshot to a connected server | Share a reviewed revision, optionally with a password and expiration |
 
@@ -27,7 +27,7 @@ Open a [successful main build](https://github.com/efekurucay/usethatspace/action
 
 Choose **On this device** to work offline. The packaged app includes its own runtime. Click **Connect an agent** to copy the stdio configuration. Move the app into its permanent location before copying. Choose **Open by ID** to open a local link from an agent.
 
-Choose **Connect to a server** to save a server address. Sign in there separately. To send local work, choose **Publish** on a saved artifact, review the destination and every file, and confirm. This creates a hosted copy and a read-only link without a password or expiry. Copy the URL immediately. Updates and revocation require explicit confirmation. The hosted copy remains after revocation. See [publication details](wiki/modules/publication.md).
+Choose **Connect to a server** to save a server address. Sign in there separately. To send local work, choose **Publish** on a saved artifact, review the destination and every file, and confirm. Set an optional password and expiration. This creates a separate hosted copy and a read-only link. Edit the access settings in place without changing the URL. Copy the URL immediately. Updates and revocation require explicit confirmation. The hosted copy remains after revocation. See [publication details](wiki/modules/publication.md).
 
 ![The empty library with ten starter templates](docs/library.png)
 
@@ -66,7 +66,7 @@ Compose binds the host's loopback address and uses a named volume. **Local Node 
 
 ## Connect a coding agent
 
-For a local desktop workspace, use [local MCP](wiki/modules/local-mcp.md). For a self-hosted instance, point a Streamable HTTP MCP client at `http://127.0.0.1:8787/mcp`. Provide the separate `UTS_AGENT_DEFAULT` value through the client's secret store as a bearer credential. The owner token is never needed by an agent. Agent keys can read and edit the whole workspace. They cannot create or change shared links.
+For a local desktop workspace, use [local MCP](wiki/modules/local-mcp.md). For a self-hosted instance, point a Streamable HTTP MCP client at `http://127.0.0.1:8787/mcp`. Provide the separate `UTS_AGENT_DEFAULT` value through the client's secret store as a bearer credential. The owner token is never needed by an agent. Full agent keys can read and edit the artifact library. [Reviewer keys](wiki/modules/agents.md#review-one-space) restrict a hosted client to the active revisions of one space. Neither can manage shared links or read private app data through MCP.
 
 Try asking a connected agent:
 
@@ -82,7 +82,7 @@ The [agent guide](wiki/modules/agents.md) covers per-agent keys, stdio clients, 
 
 | Content | Editable source | Browser support |
 | --- | --- | --- |
-| Web app | HTML, CSS, JS and bundled assets | Isolated preview with relative files |
+| Web app | HTML, CSS, JS, JSX, TSX and bundled assets | Isolated preview, React components, private app data and approved API reads |
 | Document | Markdown | GFM, local images, supported Mermaid diagrams |
 | Slides | Markdown | Slide editor, ordering, presentation, print |
 | Dashboard | CSV, TSV, JSON | Filters, sorting, metrics and charts |
@@ -93,6 +93,14 @@ The [agent guide](wiki/modules/agents.md) covers per-agent keys, stdio clients, 
 | Data | JSON, YAML, XML, CSV, TSV | Source, validation and structured navigation |
 
 The bundle limit is 100 files and 10 MiB of UTF-8 content including base64 assets. Editors have additional limits. See [format contracts](wiki/modules/editors.md). This release does not provide synchronized collaborative cursors, team roles, Office document fidelity, arbitrary cloud code execution or automatic external data refresh. See the [capability comparison](wiki/research.md) and [roadmap](wiki/roadmap.md).
+
+## Build a small app
+
+Choose **Web app → Source → New file → Add React starter**. Save the app and use **Load saved count** to approve private data access. Save a count, close the preview and load it again. A shared reader starts with an empty counter.
+
+- [React and npm](wiki/modules/react.md) covers offline JSX/TSX compilation and bundling installed packages with `npm run vendor`. The preview never installs dependencies.
+- [Private app data](wiki/modules/app-data.md) provides up to 256 KiB of JSON per web app with a version check on every write. Exports and publications exclude it.
+- [External API reads](wiki/modules/api-access.md) require a user action and approval of each HTTPS GET. Use public JSON endpoints that allow browser access. Shared pages have neither capability.
 
 ## Development
 

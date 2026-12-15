@@ -46,7 +46,9 @@ function Surface({
   a,
   onChange,
   readOnly = false,
+  capabilities = false,
 }: {
+  capabilities?: boolean;
   a: Artifact;
   onChange?: (files: Files) => void;
   readOnly?: boolean;
@@ -54,7 +56,7 @@ function Surface({
   return (
     <RenderBoundary key={a.rev + '-' + a.entry}>
       {a.kind === 'html' ? (
-        <Preview artifact={a} />
+        <Preview artifact={a} capabilities={capabilities && !readOnly} />
       ) : (
         <Editor artifact={a} onChange={onChange ?? (() => {})} readOnly={readOnly} />
       )}
@@ -491,7 +493,12 @@ function Workspace({
               }
             />
           ) : (
-            <Surface a={current} readOnly={!!snapshot} onChange={(files) => change({ files })} />
+            <Surface
+              a={current}
+              readOnly={!!snapshot}
+              capabilities={!dirty && !conflict && !snapshot}
+              onChange={(files) => change({ files })}
+            />
           )}
         </div>
         {panel && (

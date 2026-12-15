@@ -15,7 +15,7 @@ for (const [name, value] of Object.entries(process.env)) {
 }
 mkdirSync(dirname(location), { recursive: true, mode: 0o700 });
 const store = new Store(location);
-const server = application(store, { origin, owner, agents });
+const server = application(store, { origin, owner, agents, reviewers: process.env.UTS_REVIEWERS });
 server.listen(port, process.env.UTS_HOST ?? '127.0.0.1', () => {
   console.log('Use That Space · ' + origin);
 });

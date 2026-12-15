@@ -14,8 +14,58 @@ export const framePolicy = [
 
 function bootstrap() {
   const channel = new MessageChannel();
-  channel.port1.onmessage = ({ data }: { data: { entry: string; files: Record<string, string> } }) => {
-    channel.port1.close();
+  channel.port1.onmessage = ({
+    data,
+  }: {
+    data: { capabilities: boolean; entry: string; files: Record<string, string> };
+  }) => {
+    const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+    let serial = 0;
+    channel.port1.onmessage = ({ data }) => {
+      const operation = pending.get(data?.id);
+      if (!operation) return;
+      pending.delete(data.id);
+      if (data.error) operation.reject(Object.assign(new Error(data.error), { status: data.status }));
+      else operation.resolve(data.result);
+    };
+    function call(op: string, input?: unknown) {
+      return new Promise((resolve, reject) => {
+        if (pending.size >= 8) throw new Error('Too many requests');
+        if (op === 'write') {
+          const encoded = JSON.stringify(input, (_key, item) => {
+            if (
+              (typeof item === 'number' && !Number.isFinite(item)) ||
+              ['undefined', 'function', 'symbol', 'bigint'].includes(typeof item) ||
+              (item !== null &&
+                typeof item === 'object' &&
+                !Array.isArray(item) &&
+                ![Object.prototype, null].includes(Object.getPrototypeOf(item)))
+            )
+              throw new Error('Save JSON data only.');
+            return item;
+          });
+          if (encoded.length > 263168 || new TextEncoder().encode(encoded).length > 263168)
+            throw new Error('App data exceeds 256 KiB.');
+          input = JSON.parse(encoded);
+        }
+        const id = ++serial;
+        channel.port1.postMessage({ id, op, input });
+        pending.set(id, { resolve, reject });
+      });
+    }
+    Object.defineProperty(window, 'space', {
+      value: Object.freeze({
+        canUseServices: data.capabilities === true,
+        storage: Object.freeze({
+          read: () => call('read'),
+          write: (value: unknown, expected: number) => call('write', { value, expected }),
+        }),
+        request: (input: unknown) =>
+          navigator.userActivation?.isActive
+            ? call('request', input)
+            : Promise.reject(new Error('Start the request from a user action in the preview.')),
+      }),
+    });
     const { entry, files } = data;
     const root = new URL(entry.split('/').map(encodeURIComponent).join('/'), 'https://bundle.invalid/');
     const mime: Record<string, string> = {

@@ -1,15 +1,15 @@
-import { registerSheetTools } from './sheet.js';
+import { registerSheetRead, registerSheetEdit } from './sheet.js';
 import { respond, result } from './tool-result.js';
 import { setTimeout as pause } from 'node:timers/promises';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { kinds, Problem, type Artifact, type Library } from './model.js';
+import { kinds, Problem, type Artifact, type Service } from './model.js';
 import { draftSchema, filename, noteSchema, patchSchema, querySchema, revision } from './validate.js';
 
 const id = z.string().uuid();
 const offset = z.number().int().min(0).default(0);
 const guides: Record<(typeof kinds)[number], string> = {
-  html: 'Use an HTML entry. Bundle scripts, styles and data as relative files. Use bundled files only. No host RPC or storage. Prefer classic scripts and fetch local JSON.',
+  html: 'Use HTML or a .jsx/.tsx entry default-exporting a React component. Use relative bundled files. For saved owner previews only: const {value,version}=await window.space.storage.read(); await window.space.storage.write(nextValue,version) saves up to 256 KiB JSON after owner approval. Handle denials and conflicts. On user click, await window.space.request({url}) requests approval for one public HTTPS JSON GET. No secrets. Shared links have neither capability.',
   docs: 'Use UTF-8 Markdown with headings, task lists and tables. Keep citations in sources. No raw HTML.',
   slides:
     'Use a Markdown entry with a line containing three dashes between slides. Begin slides with a heading.',
@@ -33,7 +33,27 @@ function describe(a: Artifact, origin: string) {
     files: Object.entries(files).map(([path, text]) => ({ path, bytes: Buffer.byteLength(text) })),
   };
 }
-export function tools(store: Library, agent: string, origin: string) {
+export function tools(store: Service, agent: string | { space: string }, origin: string) {
+  const readStore: Pick<Service, 'get' | 'list'> =
+    typeof agent === 'string'
+      ? store
+      : {
+          list(query) {
+            if (query.archived || (query.space && agent.space !== query.space)) return [];
+            return store.list({ ...query, space: agent.space, archived: false });
+          },
+          async get(id, rev) {
+            // Check the exact snapshot returned. Moving an artifact must not grant its private history.
+            const current = await store.get(id);
+            if (
+              current.archived ||
+              current.space !== agent.space ||
+              (rev !== undefined && current.rev !== rev)
+            )
+              throw new Problem(404, 'Artifact or revision not found');
+            return current;
+          },
+        };
   const server = new McpServer(
     { name: 'usethatspace', version: '0.1.0' },
     {
@@ -65,8 +85,8 @@ export function tools(store: Library, agent: string, origin: string) {
       annotations: read,
     },
     (query) =>
-      respond(() =>
-        store.list(query).map(({ id, rev, space, title, kind, summary, updatedAt }) => ({
+      respond(async () =>
+        (await readStore.list(query)).map(({ id, rev, space, title, kind, summary, updatedAt }) => ({
           id,
           rev,
           space,
@@ -84,7 +104,7 @@ export function tools(store: Library, agent: string, origin: string) {
       inputSchema: { id, rev: revision.optional() },
       annotations: read,
     },
-    ({ id, rev }) => respond(() => describe(store.get(id, rev), origin)),
+    ({ id, rev }) => respond(async () => describe(await readStore.get(id, rev), origin)),
   );
   server.registerTool(
     'artifact_read',
@@ -102,8 +122,8 @@ export function tools(store: Library, agent: string, origin: string) {
       },
     },
     ({ id, rev, path, offset, limit, find }) =>
-      respond(() => {
-        const a = store.get(id, rev);
+      respond(async () => {
+        const a = await readStore.get(id, rev);
         if (!Object.hasOwn(a.files, path)) throw new Problem(404, 'File not found');
         const body = a.files[path];
         const pos = find ? body.indexOf(find, offset) : offset;
@@ -123,6 +143,8 @@ export function tools(store: Library, agent: string, origin: string) {
         };
       }),
   );
+  registerSheetRead(server, readStore);
+  if (typeof agent !== 'string') return server;
   server.registerTool(
     'artifact_create',
     {
@@ -133,7 +155,7 @@ export function tools(store: Library, agent: string, origin: string) {
         sources: draftSchema.shape.sources.default([]),
       }),
     },
-    (input) => respond(() => describe(store.create(input, agent), origin)),
+    (input) => respond(async () => describe(await store.create(input, agent), origin)),
   );
   server.registerTool(
     'artifact_update',
@@ -142,7 +164,8 @@ export function tools(store: Library, agent: string, origin: string) {
         'Atomically change metadata or files. Use null to remove a file. On conflict reread before retrying.',
       inputSchema: { id, baseRev: revision, patch: patchSchema },
     },
-    ({ id, baseRev, patch }) => respond(() => describe(store.update(id, baseRev, patch, agent), origin)),
+    ({ id, baseRev, patch }) =>
+      respond(async () => describe(await store.update(id, baseRev, patch, agent), origin)),
   );
   server.registerTool(
     'artifact_edit',
@@ -151,8 +174,8 @@ export function tools(store: Library, agent: string, origin: string) {
       inputSchema: { id, baseRev: revision, path: filename, find: z.string().min(1), replace: z.string() },
     },
     ({ id, baseRev, path, find, replace }) =>
-      respond(() => {
-        const a = store.get(id);
+      respond(async () => {
+        const a = await store.get(id);
         if (a.rev !== baseRev) throw new Problem(409, 'Revision conflict. Inspect again.');
         if (!Object.hasOwn(a.files, path)) throw new Problem(404, 'File not found');
         const body = a.files[path],
@@ -160,7 +183,7 @@ export function tools(store: Library, agent: string, origin: string) {
         if (at < 0 || body.lastIndexOf(find) !== at)
           throw new Problem(409, 'Expected exactly one occurrence');
         const updated = body.slice(0, at) + replace + body.slice(at + find.length);
-        return describe(store.update(id, baseRev, { files: { [path]: updated } }, agent), origin);
+        return describe(await store.update(id, baseRev, { files: { [path]: updated } }, agent), origin);
       }),
   );
   server.registerTool(
@@ -171,7 +194,7 @@ export function tools(store: Library, agent: string, origin: string) {
       inputSchema: { id, since: z.number().int().min(0).default(0), offset },
       annotations: read,
     },
-    ({ id, since, offset }) => respond(() => store.history(id, since, 10, offset)),
+    ({ id, since, offset }) => respond(async () => await store.history(id, since, 10, offset)),
   );
   server.registerTool(
     'artifact_restore',
@@ -179,7 +202,8 @@ export function tools(store: Library, agent: string, origin: string) {
       description: 'Restore a revision as a new head when explicitly requested. Shared links stay pinned.',
       inputSchema: { id, rev: revision, baseRev: revision },
     },
-    ({ id, rev, baseRev }) => respond(() => describe(store.restore(id, baseRev, rev, agent), origin)),
+    ({ id, rev, baseRev }) =>
+      respond(async () => describe(await store.restore(id, baseRev, rev, agent), origin)),
   );
   server.registerTool(
     'artifact_comments',
@@ -189,7 +213,7 @@ export function tools(store: Library, agent: string, origin: string) {
       inputSchema: { id, offset, openOnly: z.boolean().default(false) },
       annotations: read,
     },
-    ({ id, offset, openOnly }) => respond(() => store.comments(id, 10, offset, openOnly)),
+    ({ id, offset, openOnly }) => respond(async () => await store.comments(id, 10, offset, openOnly)),
   );
   server.registerTool(
     'artifact_comment',
@@ -197,7 +221,7 @@ export function tools(store: Library, agent: string, origin: string) {
       description: 'Post a note or reply to a question at an optional anchor.',
       inputSchema: noteSchema.extend({ id, rev: revision.optional() }),
     },
-    ({ id, rev, ...note }) => respond(() => store.comment(id, note, agent, rev)),
+    ({ id, rev, ...note }) => respond(async () => await store.comment(id, note, agent, rev)),
   );
   server.registerTool(
     'artifact_resolve',
@@ -205,7 +229,7 @@ export function tools(store: Library, agent: string, origin: string) {
       description: 'Resolve or reopen a comment.',
       inputSchema: { id, commentId: z.string().uuid(), resolved: z.boolean() },
     },
-    ({ id, commentId, resolved }) => respond(() => store.resolve(id, commentId, resolved)),
+    ({ id, commentId, resolved }) => respond(async () => await store.resolve(id, commentId, resolved)),
   );
   server.registerTool(
     'artifact_inbox',
@@ -218,13 +242,13 @@ export function tools(store: Library, agent: string, origin: string) {
     async ({ offset, waitSeconds }, { signal }) => {
       const until = Date.now() + waitSeconds * 1000;
       do {
-        const pending = store.inbox(agent, 10, offset);
+        const pending = await store.inbox(agent, 10, offset);
         if (pending.length || Date.now() >= until) return result(pending);
         await pause(Math.min(1000, until - Date.now()), null, { signal });
       } while (!signal.aborted);
       return result([]);
     },
   );
-  registerSheetTools(server, store, agent);
+  registerSheetEdit(server, store, agent);
   return server;
 }
