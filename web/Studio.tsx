@@ -22,6 +22,8 @@ import { Brand, Modal, Notice, reason, request, root } from './ui.js';
 import { FormatIcon, formats } from './artwork.js';
 import { downloadFile } from './editors/common.js';
 import { Editor } from './editors/index.js';
+import { Respond } from './Responses.js';
+import { supportsResponses } from '../src/responses.js';
 import { Preview } from './Preview.js';
 import { useDesktop } from './Desktop.js';
 import { Publish } from './Publish.js';
@@ -64,16 +66,37 @@ function Surface({
   );
 }
 
-export function Viewer({ artifact }: { artifact: Artifact }) {
+export function Viewer({ artifact }: { artifact: Artifact & { responseProof?: string } }) {
+  const [responding, setResponding] = useState(artifact.kind !== 'html');
+  const proof = artifact.responseProof;
   return (
     <main className="studio view-only">
       <header className="studio-header">
         <Brand />
         <strong>{artifact.title}</strong>
-        <span className="revision-badge">Read only · r{artifact.rev}</span>
+        {proof && artifact.kind === 'html' ? (
+          <button className="btn primary" onClick={() => setResponding(!responding)}>
+            {responding ? 'View app' : 'Respond'}
+          </button>
+        ) : (
+          <span className="revision-badge">
+            {proof ? 'Responses' : 'Read only'} · r{artifact.rev}
+          </span>
+        )}
       </header>
       <div className="canvas">
-        <Surface a={artifact} readOnly />
+        {(!proof || artifact.kind === 'html') && (
+          <div style={{ display: proof && responding ? 'none' : 'contents' }}>
+            <Surface a={artifact} readOnly />
+          </div>
+        )}
+        {proof && (
+          <div style={{ display: responding ? 'contents' : 'none' }}>
+            <RenderBoundary>
+              <Respond artifact={artifact} proof={proof} />
+            </RenderBoundary>
+          </div>
+        )}
       </div>
     </main>
   );
@@ -535,7 +558,7 @@ function Workspace({
         (desktop ? (
           <Publish artifact={current} close={() => setSharing(false)} />
         ) : (
-          <Modal title="Share artifact" onClose={() => setSharing(false)}>
+          <Modal large={supportsResponses(base)} title="Share artifact" onClose={() => setSharing(false)}>
             <Sharing artifact={base} />
           </Modal>
         ))}

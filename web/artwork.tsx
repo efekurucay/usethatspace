@@ -9,6 +9,8 @@ import {
   Shapes,
   Table2,
   Braces,
+  ListChecks,
+  CalendarDays,
   type LucideIcon,
 } from 'lucide-react';
 import type { Kind } from '../src/model.js';
@@ -79,6 +81,20 @@ export const formats: Record<
     color: '#388253',
     tint: '#dcf2d4',
     description: 'Organize numbers and calculate in a grid.',
+  },
+  poll: {
+    label: 'Poll',
+    icon: ListChecks,
+    color: '#4a47bc',
+    tint: '#e3e3ff',
+    description: 'Ask a question with one or more choices.',
+  },
+  availability: {
+    label: 'Availability',
+    icon: CalendarDays,
+    color: '#086a70',
+    tint: '#c9efeb',
+    description: 'Find a meeting time across time zones.',
   },
   data: {
     label: 'Data',
@@ -266,6 +282,40 @@ function Sketch({ kind }: { kind: Kind }) {
           <path d="M71 65h158M71 85h158M71 105h158M121 25v100M175 25v100" stroke="#bbd5c0" />
           <path d="M122 66h52v38h-52Z" fill="#c4edbb" stroke={color} strokeWidth="2" />
           <rect x="171" y="101" width="6" height="6" fill={color} />
+        </>
+      );
+    case 'poll':
+      return (
+        <>
+          <rect x="70" y="18" width="160" height="114" rx="10" fill="white" />
+          <path d="M87 36h73" stroke="#342f74" strokeWidth="6" strokeLinecap="round" />
+          {[57, 86, 38].map((width, i) => (
+            <g key={i} transform={`translate(91 ${59 + i * 24})`}>
+              <circle r="6" stroke={color} strokeWidth="2" fill="white" />
+              {i === 1 && <circle r="3" fill={color} />}
+              <rect x="16" y="-5" width="105" height="10" rx="5" fill={tint} />
+              <rect x="16" y="-5" width={width} height="10" rx="5" fill={i === 1 ? color : '#aaa8e7'} />
+            </g>
+          ))}
+        </>
+      );
+    case 'availability':
+      return (
+        <>
+          <rect x="76" y="21" width="148" height="111" rx="10" fill="white" />
+          <path d="M76 45V31q0-10 10-10h128q10 0 10 10v14" fill={color} />
+          <path d="M109 15v14m82-14v14" stroke="#16494d" strokeWidth="7" strokeLinecap="round" />
+          {[0, 1, 2, 1, 0, 1, 2, 3, 2, 0, 0, 1, 3, 1, 1, 1, 0, 2, 1, 2].map((level, i) => (
+            <rect
+              key={i}
+              x={88 + (i % 5) * 25}
+              y={54 + Math.floor(i / 5) * 17}
+              width="23"
+              height="15"
+              rx="3"
+              fill={['#eef6f5', tint, '#5ec2b9', color][level]}
+            />
+          ))}
         </>
       );
     case 'data':

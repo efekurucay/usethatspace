@@ -42,17 +42,24 @@ export class CloudSessions extends SessionCookie {
       .run();
     return this.set('', 0);
   }
-  async attempt(key: string) {
+  async attempt(key: string, limit = 12) {
     const now = Date.now();
-    const [, result] = await this.db.batch<{ total: number }>([
+    const [, result] = await this.db.batch<{ total: number; until: number }>([
       this.db.prepare('DELETE FROM attempts WHERE until<=?').bind(now),
       this.db
         .prepare(
-          'INSERT INTO attempts(key,until,total) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET total=total+1 RETURNING total',
+          'INSERT INTO attempts(key,until,total) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET total=total+1 RETURNING total,until',
         )
         .bind(digest(key), now + 60_000),
     ]);
-    if (Number(result.results[0].total) > 12) throw new Problem(429, 'Try again in one minute');
+    if (Number(result.results[0].total) > limit) throw new Problem(429, 'Try again in one minute');
+    return Number(result.results[0].until);
+  }
+  async verified(key: string, until: number) {
+    await this.db
+      .prepare('UPDATE attempts SET total=total-1 WHERE key=? AND until=? AND total>0')
+      .bind(digest(key), until)
+      .run();
   }
   async checkOwner(peer: string, owner: string, token: string) {
     const key = 'login:' + peer;

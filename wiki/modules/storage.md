@@ -12,6 +12,7 @@ An artifact has a stable UUID, a current revision number and an ordered history.
 
 | Record | Contract |
 | --- | --- |
+| `response_rounds` and `responses` | [Collection settings and participant ballots](responses.md) scoped to a share and revision |
 | `artifacts` | Maps the artifact UUID to one committed head and a stable search row |
 | `revisions` | Immutable metadata, author, timestamps and the sorted paths added, changed or removed |
 | `files` and `blobs` | Each revision has a complete path map. Exact JSON-encoded text bodies share SHA-256 keys |

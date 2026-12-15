@@ -9,7 +9,10 @@ import { draftSchema, filename, noteSchema, patchSchema, querySchema, revision }
 const id = z.string().uuid();
 const offset = z.number().int().min(0).default(0);
 const guides: Record<(typeof kinds)[number], string> = {
-  html: 'Use HTML or a .jsx/.tsx entry default-exporting a React component. Use relative bundled files. For saved owner previews only: const {value,version}=await window.space.storage.read(); await window.space.storage.write(nextValue,version) saves up to 256 KiB JSON after owner approval. Handle denials and conflicts. On user click, await window.space.request({url}) requests approval for one public HTTPS JSON GET. No secrets. Shared links have neither capability.',
+  html: 'Use HTML or a .jsx/.tsx entry default-exporting a React component. Use relative bundled files. For saved owner previews only: const {value,version}=await window.space.storage.read(); await window.space.storage.write(nextValue,version) saves up to 256 KiB JSON after owner approval. Handle denials and conflicts. On user click, await window.space.request({url}) requests approval for one public HTTPS JSON GET. No secrets. Shared links have neither capability. For a native response form, add responses.json beside the entry (see poll or availability guide). The owner enables collection per link. The frame cannot access submissions.',
+  poll: 'Use responses.json as entry. Example {"type":"poll","question":"Pick a day","options":["Monday","Tuesday"],"multiple":false}. Use 2–20 distinct options (up to 120 characters) and a question up to 240 characters. Only the owner can share and enable responses for this revision.',
+  availability:
+    'Use responses.json as entry. Example {"type":"availability","question":"When can we meet?","dates":["2027-05-05","2027-05-06"],"timeZone":"Europe/Istanbul","start":"09:00","end":"17:00","duration":45}. Use 1–14 unique sorted YYYY-MM-DD dates, an IANA time zone, quarter-hour times on one day, and a duration in minutes (15–240 in steps of 15). Avoid clock changes. The owner enables responses per shared revision.',
   docs: 'Use UTF-8 Markdown with headings, task lists and tables. Keep citations in sources. No raw HTML.',
   slides:
     'Use a Markdown entry with a line containing three dashes between slides. Begin slides with a heading.',

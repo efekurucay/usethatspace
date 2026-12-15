@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { ArrowUpRight, File, Globe, Upload } from 'lucide-react';
 import { Problem, type Artifact, type Publication } from '../src/model.js';
+import { hasForm, supportsResponses } from '../src/responses.js';
+import { ResponseControls } from './Responses.js';
 import { openServer, Servers, useDesktop } from './Desktop.js';
 import { Copy, Modal, Notice, reason, request } from './ui.js';
 import { AccessForm, describeAccess, type AccessSettings } from './LinkAccess.js';
@@ -67,6 +69,7 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
   return (
     <Modal
       title="Publish to a server"
+      large={supportsResponses(artifact)}
       onClose={() => {
         if (!busy) close();
       }}
@@ -138,6 +141,15 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
                     <small className="quiet">{describeAccess(current)}</small>
                   </div>
                 )}
+                {current && supportsResponses(artifact) && (
+                  <ResponseControls
+                    key={target + current.accessTag}
+                    artifactId={artifact.id}
+                    share={{ ...current, id: current.shareId }}
+                    desktop={{ origin: target }}
+                    initial={hasForm(artifact) && !!result.url}
+                  />
+                )}
                 {result.url ? (
                   <>
                     <label className="field">
@@ -207,6 +219,13 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
                             ? 'This stops new reads through this link. The server copy, history and any downloads remain.'
                             : 'This replaces the linked revision and keeps the current access settings.'}
                         </small>
+                        {supportsResponses(artifact) && (
+                          <small className="quiet">
+                            {confirm === 'revoke'
+                              ? 'Revoking deletes all responses to this link.'
+                              : 'A new revision closes collection. Review the form to start a new round.'}
+                          </small>
+                        )}
                         <div className="row">
                           <button className="btn" disabled={busy} onClick={() => setConfirm(undefined)}>
                             Cancel

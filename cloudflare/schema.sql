@@ -6,6 +6,12 @@ CREATE TABLE IF NOT EXISTS revisions (
   objectKey TEXT NOT NULL,
   PRIMARY KEY (artifactId, rev)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS bundle_chunks (
+  objectKey TEXT NOT NULL,
+  part INTEGER NOT NULL CHECK (part BETWEEN 0 AND 27),
+  body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 524288),
+  PRIMARY KEY (objectKey, part)
+) STRICT;
 CREATE TABLE IF NOT EXISTS checkpoints (
   artifactId TEXT NOT NULL,
   rev INTEGER NOT NULL,
@@ -51,6 +57,29 @@ CREATE TABLE IF NOT EXISTS shares (
   FOREIGN KEY (artifactId, rev) REFERENCES revisions(artifactId, rev)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS shares_by_artifact ON shares(artifactId);
+CREATE TABLE IF NOT EXISTS response_rounds (
+  shareId TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+  rev INTEGER NOT NULL,
+  version INTEGER NOT NULL CHECK (version > 0),
+  open INTEGER NOT NULL CHECK (open IN (0,1)),
+  showResults INTEGER NOT NULL CHECK (showResults IN (0,1)),
+  PRIMARY KEY (shareId, rev)
+) STRICT;
+CREATE TABLE IF NOT EXISTS responses (
+  shareId TEXT NOT NULL,
+  rev INTEGER NOT NULL,
+  participant TEXT NOT NULL,
+  version INTEGER NOT NULL CHECK (version > 0),
+  choices TEXT NOT NULL,
+  PRIMARY KEY (shareId, rev, participant),
+  FOREIGN KEY (shareId, rev) REFERENCES response_rounds(shareId, rev) ON DELETE CASCADE
+) STRICT;
+CREATE TRIGGER IF NOT EXISTS close_response_round AFTER UPDATE OF rev ON shares
+WHEN NEW.rev <> OLD.rev
+BEGIN
+  UPDATE response_rounds SET open=0, showResults=0, version=version+1
+    WHERE shareId=OLD.id AND rev=OLD.rev;
+END;
 CREATE TABLE IF NOT EXISTS publications (
   key TEXT PRIMARY KEY,
   shareId TEXT UNIQUE NOT NULL REFERENCES shares(id) ON DELETE CASCADE,

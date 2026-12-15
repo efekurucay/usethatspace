@@ -6,7 +6,7 @@ The goal is to let a person pick up work from any coding agent, refine it and sh
 
 1. Install on a new host. Storage persists after restart, owner sessions expire and a missing credential fails closed.
 2. Create a multi-file artifact with an agent. A different agent discovers it using summary metadata, reads a bounded section and edits one file. A simultaneous owner save must survive a stale agent write.
-3. Create and edit examples for HTML, documents, slides, dashboards, design, design systems, whiteboards, mind maps, spreadsheets and structured data. Validate mobile layouts, malformed input, persistence and read-only rendering.
+3. Create and edit examples for HTML, documents, slides, dashboards, polls, availability grids, design, design systems, whiteboards, mind maps, spreadsheets and structured data. Validate mobile layouts, malformed input, persistence and read-only rendering.
 4. Ask an agent about a revision. Read the thread and reply without copying chat history. Restore an earlier revision as a new head.
 5. Release a selected revision, mutate the working draft, and confirm the link remains pinned. Test password checks, expiry, explicit updates, revocation and private metadata exclusion.
 6. Export original files. Restore the database to a separate host. Verify the intended owner and agent can find the same work.
@@ -16,7 +16,7 @@ The goal is to let a person pick up work from any coding agent, refine it and sh
 1. **Private workspace**. Run the release gates above and exercise recovery. Block release on a lost edit, private metadata in a reader response or an unrequested network dependency in the core flow.
 2. **Handoff quality**. Compare agent runs using the same research set, a changed dataset and one stale write. Record wrong target selections, bytes read, missing citations and manual copy steps. Evaluate [context quality](architecture/context-quality.md) before adding more protocol tools.
 3. **Richer documents**. Start with selection comments, then track suggested replacements against the original revision. Test conflicting changes to the same paragraph. Expand import and export using public fixtures. Do not treat a rendered image as editable interchange.
-4. **Viewer access**. Add a separate identity model and resource ACL tests before accepting visitor comments, shared state or collaborative edits. Review retention and deletion of history, assets and backups together.
+4. **Viewer access**. Add a separate identity model and resource ACL tests before accepting visitor comments, general shared app state or collaborative edits. Review retention and deletion of history, assets and backups together.
 5. **Runtimes**. Enforce resource and egress controls outside the owner process before executing builds or exchanging credentials with connectors. Verify each integration using a separate disposable trust domain.
 
 ## Expansion gates

@@ -4,7 +4,10 @@ import { type EditorProps } from './common.js';
 import './editors.css';
 export { templates } from './templates.js';
 
+const Responses = lazy(() => import('./Responses.js'));
 const views = {
+  poll: Responses,
+  availability: Responses,
   docs: lazy(() => import('./Documents.js').then((m) => ({ default: m.DocumentView }))),
   slides: lazy(() => import('./Documents.js').then((m) => ({ default: m.Slides }))),
   mindmap: lazy(() => import('./Documents.js').then((m) => ({ default: m.MindMap }))),

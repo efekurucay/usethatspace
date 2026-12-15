@@ -9,7 +9,15 @@ const config = JSON.parse(readFileSync(dir + 'worker.config.json', 'utf8'));
 const origin = 'https://space.example.test';
 const key = () => randomBytes(36).toString('hex');
 
-test('built Worker serves an isolated workspace with D1, R2 and static assets', async (t) => {
+for (const useBucket of config.env.FILES ? [true, false] : [false]) {
+  test('built Worker serves a workspace with ' + (useBucket ? 'D1 and R2' : 'D1 only'), (t) =>
+    exercise(t, useBucket),
+  );
+}
+
+async function exercise(t, useBucket) {
+  const bindings = { ...config.env };
+  if (!useBucket) delete bindings.FILES;
   const owner = key(),
     agent = key();
   const mainModule = config.manifest.mainModule;
@@ -23,7 +31,7 @@ test('built Worker serves an isolated workspace with D1, R2 and static assets', 
             modules: { [mainModule]: { type: 'esm', contents: readFileSync(dir + 'bundle/' + mainModule) } },
           },
           env: {
-            ...config.env,
+            ...bindings,
             UTS_ORIGIN: { type: 'text', value: origin },
             UTS_OWNER_TOKEN: { type: 'text', value: owner },
             UTS_AGENT_DEFAULT: { type: 'text', value: agent },
@@ -167,6 +175,47 @@ test('built Worker serves an isolated workspace with D1, R2 and static assets', 
   assert.equal((await call(publication, 'DELETE', target(published))).status, 409);
   await json(publication, 'DELETE', target(changed));
   assert.equal((await view(published.token)).status, 404);
+  const poll = await tool('artifact_create', {
+    kind: 'poll',
+    title: 'Choose',
+    entry: 'responses.json',
+    files: {
+      'responses.json': JSON.stringify({
+        type: 'poll',
+        options: ['Yes', 'No'],
+        question: 'Continue?',
+        multiple: false,
+      }),
+    },
+  });
+  const polls = '/api/artifacts/' + poll.id;
+  const link = await json(polls + '/shares', 'POST', { rev: 1 });
+  const admin = polls + '/responses/' + link.id;
+  const setup = {
+    expectedTag: link.accessTag,
+    rev: 1,
+    settings: { open: true, expected: 0, showResults: true },
+  };
+  assert.equal((await json(admin, 'POST', setup)).results.total, 0);
+  assert.equal((await call(admin, 'POST', setup)).status, 409);
+  const { responseProof: proof } = await (await view(link.token)).json();
+  const identity = { token: link.token, proof, participant: key().slice(0, 64) };
+  const respond = (input) =>
+    call('/api/responses', 'PUT', { ...identity, vote: { choices: [0], expected: 0 }, ...input }, '');
+  const writes = await Promise.all([respond({}), respond({})]);
+  assert.deepEqual(writes.map((r) => r.status).sort(), [200, 409]);
+  const second = await (await respond({ participant: key().slice(0, 64) })).json();
+  assert.deepEqual(second.results.counts, [2, 0]);
+  const edit = await (await respond({ vote: { choices: [1], expected: 1 } })).json();
+  assert.deepEqual(edit.results.counts, [1, 1]);
+  await json(polls, 'PATCH', { baseRev: 1, title: 'Another round' });
+  const repin = await json(polls + '/shares/' + link.id, 'PATCH', { rev: 2, expectedTag: link.accessTag });
+  assert.equal((await respond({})).status, 403);
+  const closed = await json(admin, 'POST', { rev: 1, expectedTag: repin.accessTag });
+  assert.equal(closed.results.open, false);
+  assert.equal(closed.results.total, 2);
+  await json(polls + '/shares/' + link.id, 'DELETE', { expectedTag: repin.accessTag });
+  assert.equal(await db.prepare('SELECT * FROM responses WHERE shareId=?').bind(link.id).first(), null);
   const big = 'x'.repeat(2100000);
   const large = await json('/api/artifacts', 'POST', { ...draft, files: { 'index.html': big } });
   assert.equal((await json('/api/artifacts/' + large.id)).files['index.html'].length, big.length);
@@ -178,15 +227,24 @@ test('built Worker serves an isolated workspace with D1, R2 and static assets', 
     body: await exportZip.arrayBuffer(),
   });
   assert.equal(imported.status, 201);
-  const bucket = await mf.getR2Bucket('FILES');
   const { objectKey } = await db
     .prepare('SELECT objectKey FROM revisions WHERE artifactId=? AND rev=1')
     .bind(a.id)
     .first();
-  await bucket.put(objectKey, 'corrupt test');
+  if (useBucket) {
+    assert.match(objectKey, /^bundles\//);
+    const bucket = await mf.getR2Bucket('FILES');
+    await bucket.put(objectKey, 'corrupt test');
+  } else {
+    assert.match(objectKey, /^d1\//);
+    await db
+      .prepare("UPDATE bundle_chunks SET body='broken' WHERE objectKey=? AND part=0")
+      .bind(objectKey)
+      .run();
+  }
   const before = (await json('/api/artifacts')).length;
   assert.equal((await call('/api/artifacts', 'POST', draft)).status, 503);
   assert.equal((await json('/api/artifacts')).length, before);
   await json('/api/logout', 'POST', {});
   assert.equal((await call(route)).status, 401);
-});
+}

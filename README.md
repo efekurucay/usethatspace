@@ -11,7 +11,7 @@ An offline desktop app and self-hosted workspace for one person and their coding
 | | On this device | Self-hosted |
 | --- | --- | --- |
 | Open | Desktop app, no sign-in | Browser or a separate desktop window |
-| Storage | SQLite under your OS user account | SQLite on your server, or [Cloudflare D1 and R2](wiki/modules/cloudflare.md) |
+| Storage | SQLite under your OS user account | SQLite on your server, or [Cloudflare D1 with optional R2](wiki/modules/cloudflare.md) |
 | Agent access | Local stdio, even when the window is closed | Authenticated HTTP MCP or stdio relay |
 | Sharing | Explicitly publish one saved snapshot to a connected server | Share a reviewed revision, optionally with a password and expiration |
 
@@ -31,7 +31,7 @@ Choose **Connect to a server → Copy setup prompt** to plan and set up a privat
 
 To send local work, choose **Publish** on a saved artifact, review the destination and every file, and confirm. Set an optional password and expiration. This creates a separate hosted copy and a read-only link. Edit the access settings in place without changing the URL. Copy the URL immediately. Updates and revocation require explicit confirmation. The hosted copy remains after revocation. See [publication details](wiki/modules/publication.md).
 
-![The empty library with ten starter templates](docs/library.png)
+![The empty library with starter templates](docs/library.png)
 
 ## Run the web server
 
@@ -90,6 +90,8 @@ The [agent guide](wiki/modules/agents.md) covers per-agent keys, stdio clients, 
 | Document | Markdown | GFM, local images, supported Mermaid diagrams |
 | Slides | Markdown | Slide editor, ordering, presentation, print |
 | Dashboard | CSV, TSV, JSON | Filters, sorting, metrics and charts |
+| Poll | JSON | Single or multiple choices, anonymous responses and totals |
+| Availability | JSON | Time zone conversion, availability heatmap and common meeting times |
 | Design | JSON | Shapes, layers, text, SVG and PNG export |
 | Whiteboard | Excalidraw JSON | Infinite canvas, arrows, freehand drawing, local images, Excalidraw, SVG and PNG export |
 | Design system | JSON | Color, spacing, typography and CSS variable export |
@@ -100,6 +102,12 @@ The [agent guide](wiki/modules/agents.md) covers per-agent keys, stdio clients, 
 Choose **New artifact → Whiteboard** to start with a sample board or import a `.excalidraw` file. The editor and fonts load from the app. Save a revision to keep your work. Shared readers can explore the drawing and download a copy.
 
 The bundle limit is 100 files and 10 MiB of UTF-8 content including base64 assets. Editors have additional limits. See [format contracts](wiki/modules/editors.md). This release does not provide synchronized collaborative cursors, team roles, Office document fidelity, arbitrary cloud code execution or automatic external data refresh. See the [capability comparison](wiki/research.md) and [roadmap](wiki/roadmap.md).
+
+## Collect responses
+
+Ask your agent to create a **Poll** or **Availability** artifact. Preview it locally. On a server, choose **Share → Create link**. From the desktop, **Publish** the reviewed revision to your own server. Copy the link, then choose **Responses → Start collecting**. Show totals only if you want participants to see them.
+
+Visitors need no account. A browser key lets them update their own answer. Close responses to preserve results, or revoke the link to delete all its rounds. A web app can add a [native response form](wiki/modules/responses.md) using `responses.json`.
 
 ## Build a small app
 

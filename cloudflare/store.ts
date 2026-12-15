@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { digest } from '../src/access.js';
+import { loadFiles, stageFiles } from './files.js';
 import { asData, dataConflict, encodeData } from '../src/app-data.js';
 import {
   Problem,
   type Artifact,
   type Draft,
+  type Grant,
   type Info,
   type Note,
   type Patch,
@@ -24,6 +25,18 @@ import {
   searchText,
   snapshot,
 } from '../src/records.js';
+import {
+  asResponseRevisions,
+  asResponseState,
+  configureRound,
+  readResponseRevisions,
+  readResponses,
+  recordVote,
+  responseConflict,
+  voteFailure,
+  voteStatus,
+} from '../src/response-store.js';
+import type { Settings, Vote } from '../src/responses.js';
 import { asShare, checkExpiration } from '../src/shares.js';
 import { validateDraft } from '../src/validate.js';
 
@@ -38,7 +51,7 @@ const values = (row: Row) => [row.id, row.artifactId, row.rev, row.passwordHash,
 export class CloudStore implements Service {
   constructor(
     private db: D1Database,
-    private files: R2Bucket,
+    private files?: R2Bucket,
   ) {}
   close() {}
   private sql(text: string, ...params: unknown[]) {
@@ -68,24 +81,14 @@ export class CloudStore implements Service {
   }
   async get(id: string, rev?: number): Promise<Artifact> {
     const { info, objectKey } = await this.revision(id, rev);
-    const object = await this.files.get(objectKey);
-    if (!object) throw new Problem(503, 'Artifact files unavailable');
-    const body = await object.text();
-    if ('bundles/' + digest(body) !== objectKey) throw new Problem(503, 'File verification failed');
-    return { ...info, files: JSON.parse(body) };
+    return { ...info, files: await loadFiles(this.db, this.files, objectKey) };
   }
 
   private async append(next: Artifact, base?: Artifact, links: D1PreparedStatement[] = [], guard?: Guard) {
     validateDraft(next);
     const { files, ...info } = next;
     const { id, rev, title, summary, kind, space, sources } = info;
-    const body = JSON.stringify(files);
-    const objectKey = 'bundles/' + digest(body);
-    // R2 is outside the SQL transaction. An interrupted write may leave an unreachable object,
-    // never a visible revision pointing to a partially written bundle.
-    const stored = await this.files.put(objectKey, body, { onlyIf: { etagDoesNotMatch: '*' } });
-    if (!stored && (await (await this.files.get(objectKey))?.text()) !== body)
-      throw new Problem(503, 'File verification failed');
+    const { objectKey, chunks } = await stageFiles(this.db, this.files, files);
     const searchId = '(SELECT searchId FROM artifacts WHERE id=?)';
     // A stale publication makes the revision NOT NULL constraint fail, rolling back the whole batch.
     const revExpr = guard
@@ -116,9 +119,12 @@ export class CloudStore implements Service {
             searchText,
           ),
         ),
+        ...chunks,
         ...links,
       ]);
     } catch (e) {
+      if (e instanceof Error && /NOT NULL constraint failed: bundle_chunks\.body/i.test(e.message))
+        throw new Problem(503, 'File verification failed');
       if (
         e instanceof Error &&
         /(?:UNIQUE|NOT NULL) constraint failed: (?:revisions|publications|shares)\./i.test(e.message)
@@ -271,6 +277,28 @@ export class CloudStore implements Service {
     ).first();
     if (!row) throw new Problem(404, 'Comment not found');
     return asComment(row);
+  }
+
+  async responseState(id: string, shareId: string, rev: number, participant?: string) {
+    const { sql, params } = readResponses(id, shareId, rev, participant);
+    const rows = await this.sql(sql, ...params).all();
+    return asResponseState(rows.results);
+  }
+  async responseRevisions(id: string, shareId: string) {
+    const rows = await this.sql(readResponseRevisions, id, shareId).all();
+    return asResponseRevisions(rows.results);
+  }
+  async configureResponses(id: string, shareId: string, rev: number, tag: string, settings: Settings) {
+    const row = await this.reviewed(id, shareId, tag);
+    const { sql, params } = configureRound(id, shareId, rev, row, settings);
+    if (!(await this.sql(sql, ...params).run()).meta.changes) throw responseConflict();
+  }
+  async submitResponse(grant: Grant, participant: string, vote: Vote) {
+    const { sql, params } = recordVote(grant, participant, vote);
+    if (!(await this.sql(sql, ...params).run()).meta.changes) {
+      const row = await this.sql(voteStatus, participant, grant.id, grant.artifactId).first();
+      throw voteFailure(row, grant, vote);
+    }
   }
 
   async shares(id: string) {

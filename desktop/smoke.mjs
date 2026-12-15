@@ -196,6 +196,40 @@ async function run(link) {
     await button(page, 'Close').click();
     await button(page, 'Back to library').click();
     await button(page, 'New artifact').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Poll' }).click();
+    await button(page, 'Create artifact').click();
+    await button(page, 'Publish').click();
+    await button(page, 'Check server').click();
+    await button(page, 'Publish revision').click();
+    await button(page, 'Confirm publish').click();
+    const token = new URL(await field.inputValue()).hash.slice(1);
+    const submit = async (route, method, data) => {
+      const response = await fetch(origin + route, {
+        method,
+        headers: { 'content-type': 'application/json', origin },
+        body: JSON.stringify(data),
+      });
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    assert.equal((await submit('/api/view', 'POST', { token })).responseProof, undefined);
+    await button(page, 'Start collecting').click();
+    await expect(button(page, 'Close responses')).toBeVisible();
+    const { responseProof: proof } = await submit('/api/view', 'POST', { token });
+    const answer = await submit('/api/responses', 'PUT', {
+      token,
+      proof,
+      participant: randomBytes(32).toString('hex'),
+      vote: { expected: 0, choices: [1] },
+    });
+    assert.equal(answer.results, undefined);
+    await button(page, 'Refresh').click();
+    await expect(page.getByText('1 response · Open', { exact: true })).toBeVisible();
+    await button(page, 'Close responses').click();
+    await expect(button(page, 'Reopen responses')).toBeVisible();
+    await button(page, 'Done').click();
+    await button(page, 'Back to library').click();
+    await button(page, 'New artifact').click();
     await page.getByRole('dialog').getByRole('button', { name: 'Web app' }).click();
     await button(page, 'Create artifact').click();
     const frame = page.frameLocator('iframe');
@@ -247,7 +281,7 @@ async function run(link) {
     await button(library, 'Save').click();
     await expect(library.getByText('Saved · r2')).toBeVisible();
     console.log(
-      'Verified Excalidraw editing, local isolation, export, remote sign-in, link controls, API consent and React storage across restart.',
+      'Verified hosted responses, Excalidraw editing, local isolation, export, remote sign-in, link controls, API consent and React storage across restart.',
     );
   } finally {
     if (app) await app.close();

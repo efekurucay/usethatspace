@@ -31,6 +31,18 @@ import {
   patchArtifact,
   changedFiles,
 } from './records.js';
+import {
+  asResponseRevisions,
+  asResponseState,
+  configureRound,
+  readResponseRevisions,
+  readResponses,
+  recordVote,
+  responseConflict,
+  voteFailure,
+  voteStatus,
+} from './response-store.js';
+import type { Settings, Vote } from './responses.js';
 import { validateDraft } from './validate.js';
 
 const schema = `
@@ -100,6 +112,29 @@ const schema = `
     FOREIGN KEY (artifactId, rev) REFERENCES revisions(artifactId, rev)
   ) STRICT;
   CREATE INDEX IF NOT EXISTS shares_by_artifact ON shares(artifactId);
+  CREATE TABLE IF NOT EXISTS response_rounds (
+    shareId TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+    rev INTEGER NOT NULL,
+    version INTEGER NOT NULL CHECK (version > 0),
+    open INTEGER NOT NULL CHECK (open IN (0,1)),
+    showResults INTEGER NOT NULL CHECK (showResults IN (0,1)),
+    PRIMARY KEY (shareId, rev)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS responses (
+    shareId TEXT NOT NULL,
+    rev INTEGER NOT NULL,
+    participant TEXT NOT NULL,
+    version INTEGER NOT NULL CHECK (version > 0),
+    choices TEXT NOT NULL,
+    PRIMARY KEY (shareId, rev, participant),
+    FOREIGN KEY (shareId, rev) REFERENCES response_rounds(shareId, rev) ON DELETE CASCADE
+  ) STRICT;
+  CREATE TRIGGER IF NOT EXISTS close_response_round AFTER UPDATE OF rev ON shares
+  WHEN NEW.rev <> OLD.rev
+  BEGIN
+    UPDATE response_rounds SET open=0, showResults=0, version=version+1
+      WHERE shareId=OLD.id AND rev=OLD.rev;
+  END;
   CREATE TABLE IF NOT EXISTS publications (
     key TEXT PRIMARY KEY,
     shareId TEXT UNIQUE NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
@@ -449,6 +484,29 @@ export class Store implements Library {
         throw new Problem(409, 'The publication changed. Refresh it before revoking.');
       this.db.prepare('DELETE FROM shares WHERE id = ?').run(current.shareId);
     });
+  }
+
+  responseState(id: string, shareId: string, rev: number, participant?: string) {
+    const { sql, params } = readResponses(id, shareId, rev, participant);
+    return asResponseState(this.db.prepare(sql).all(...params));
+  }
+
+  responseRevisions(id: string, shareId: string) {
+    return asResponseRevisions(this.db.prepare(readResponseRevisions).all(id, shareId));
+  }
+
+  configureResponses(id: string, shareId: string, rev: number, tag: string, settings: Settings) {
+    const row = this.reviewedShare(id, shareId, tag);
+    const { sql, params } = configureRound(id, shareId, rev, row, settings);
+    if (!this.db.prepare(sql).run(...params).changes) throw responseConflict();
+  }
+
+  submitResponse(grant: Grant, participant: string, vote: Vote) {
+    const { sql, params } = recordVote(grant, participant, vote);
+    if (!this.db.prepare(sql).run(...params).changes) {
+      const row = this.db.prepare(voteStatus).get(participant, grant.id, grant.artifactId);
+      throw voteFailure(row, grant, vote);
+    }
   }
 
   shares(id: string): Share[] {

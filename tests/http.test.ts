@@ -390,3 +390,180 @@ test('hosted reviewers can only read active heads of one space, even with a know
   assert.equal((await read('artifact_inspect', { id: a.id }, true)).status, 404);
   assert.deepEqual(await read('artifact_search', { archived: true }), []);
 });
+
+test('a shared response needs separate owner consent, a current grant and a per-browser key', async (t) => {
+  const { send, login, agents, connect } = await instance(t);
+  const owner = await login();
+  const call = await connect(agents.analyst);
+  const form = JSON.stringify({
+    type: 'poll',
+    question: 'Where?',
+    options: ['Home', 'Office'],
+    multiple: false,
+  });
+  const created = await call('artifact_create', {
+    kind: 'poll',
+    title: 'Location',
+    entry: 'responses.json',
+    files: { 'responses.json': form },
+  });
+  const route = '/api/artifacts/' + created.id;
+  const password = 'test-passphrase';
+  const link = await (await send(route + '/shares', 'POST', { rev: 1, password }, owner)).json();
+  const manage = route + '/responses/' + link.id;
+  const input = { expectedTag: link.accessTag, rev: 1 };
+  const command = { ...input, settings: { expected: 0, open: true, showResults: false } };
+  const view = () => send('/api/view', 'POST', { token: link.token, password }).then((r) => r.json());
+  assert.equal((await view()).responseProof, undefined);
+  assert.equal((await send(manage, 'POST', command)).status, 401);
+  assert.equal(
+    (await send(manage, 'POST', command, '', { authorization: 'Bearer ' + agents.analyst })).status,
+    401,
+  );
+  assert.equal((await send(manage, 'POST', command, owner)).status, 200);
+  assert.equal((await send(manage, 'POST', command, owner)).status, 409);
+  assert.equal((await send('/api/view', 'POST', { token: link.token })).status, 401);
+  const { responseProof: proof } = await view();
+  const participant = randomBytes(32).toString('hex');
+  const identity = { token: link.token, proof, participant };
+  const vote = { expected: 0, choices: [0] };
+  const write = (data: object) => send('/api/responses', 'PUT', { ...identity, vote, ...data });
+  assert.equal((await write({ proof: '0'.repeat(64) })).status, 403);
+  assert.equal((await write({ vote: { expected: 0, choices: [0, 1] } })).status, 400);
+  const other = await (await send(route + '/shares', 'POST', { rev: 1 }, owner)).json();
+  assert.equal((await write({ token: other.token })).status, 403);
+  assert.deepEqual(await (await write({})).json(), {
+    open: true,
+    showResults: false,
+    mine: { version: 1, choices: [0] },
+  });
+  assert.equal((await write({})).status, 409);
+  const second = { ...identity, participant: randomBytes(32).toString('hex') };
+  const own = await (await send('/api/responses', 'POST', second)).json();
+  assert.deepEqual(own, { open: true, showResults: false, mine: { version: 0, choices: [] } });
+  const report = await (
+    await send(manage, 'POST', { ...input, settings: { expected: 1, open: true, showResults: true } }, owner)
+  ).json();
+  assert.deepEqual(report.results.counts, [1, 0]);
+  assert.equal(report.answers, undefined);
+  const result = await (await write({ vote: { expected: 1, choices: [1] } })).json();
+  assert.deepEqual(result.results, { open: true, total: 1, counts: [0, 1], best: [] });
+  assert.equal(JSON.stringify(result).includes(participant), false);
+  await send(manage, 'POST', { ...input, settings: { expected: 2, open: false, showResults: true } }, owner);
+  assert.equal((await write(second)).status, 409);
+  assert.equal((await (await send('/api/responses', 'POST', second)).json()).open, false);
+  const access = await (
+    await send(
+      route + '/shares/' + link.id,
+      'PATCH',
+      { expectedTag: link.accessTag, password: 'alternate-password', expiresAt: null },
+      owner,
+    )
+  ).json();
+  assert.equal((await send('/api/responses', 'POST', identity)).status, 403);
+  assert.equal((await send(manage, 'POST', input, owner)).status, 409);
+  await send(route + '/shares/' + link.id, 'DELETE', { expectedTag: access.accessTag }, owner);
+  assert.equal((await send('/api/responses', 'POST', identity)).status, 404);
+  assert.equal((await send(manage, 'POST', input, owner)).status, 404);
+  assert.equal((await send(route + '/state?rev=1', 'GET', undefined, owner)).status, 404);
+});
+
+test('the owner can inspect an earlier round without reopening it on a new revision', async (t) => {
+  const { send, login } = await instance(t);
+  const cookie = await login();
+  const create = await send(
+    '/api/artifacts',
+    'POST',
+    {
+      ...draft,
+      kind: 'html',
+      entry: 'app.html',
+      files: {
+        'app.html': '<p>Poll</p>',
+        'responses.json': JSON.stringify({
+          type: 'poll',
+          question: 'Where?',
+          options: ['Home', 'Office'],
+          multiple: true,
+        }),
+      },
+    },
+    cookie,
+  );
+  const route = '/api/artifacts/' + (await create.json()).id;
+  const share = await (await send(route + '/shares', 'POST', { rev: 1 }, cookie)).json();
+  const manage = route + '/responses/' + share.id;
+  const settings = { open: true, expected: 0, showResults: true };
+  await send(manage, 'POST', { rev: 1, expectedTag: share.accessTag, settings }, cookie);
+  const proof = (await (await send('/api/view', 'POST', { token: share.token })).json()).responseProof;
+  const identity = { token: share.token, proof, participant: randomBytes(32).toString('hex') };
+  assert.equal(
+    (await send('/api/responses', 'PUT', { ...identity, vote: { expected: 0, choices: [0, 1] } })).status,
+    200,
+  );
+  await send(route, 'PATCH', { baseRev: 1, title: 'Next round' }, cookie);
+  const updated = await (
+    await send(route + '/shares/' + share.id, 'PATCH', { expectedTag: share.accessTag, rev: 2 }, cookie)
+  ).json();
+  const expectedTag = updated.accessTag;
+  assert.equal((await send('/api/responses', 'POST', identity)).status, 403);
+  const prior = await (await send(manage, 'POST', { rev: 1, expectedTag }, cookie)).json();
+  assert.equal(prior.results.open, false);
+  assert.deepEqual(prior.results.counts, [1, 1]);
+  assert.equal(
+    (
+      await send(
+        manage,
+        'POST',
+        { rev: 1, expectedTag, settings: { ...settings, expected: prior.version } },
+        cookie,
+      )
+    ).status,
+    409,
+  );
+  const next = await (await send(manage, 'POST', { rev: 2, expectedTag }, cookie)).json();
+  assert.equal(next.results.total, 0);
+  assert.deepEqual(next.revisions, [1]);
+  assert.equal(
+    (await (await send('/api/view', 'POST', { token: share.token })).json()).responseProof,
+    undefined,
+  );
+});
+
+test('participants behind a shared proxy have independent limits and successful password checks', async (t) => {
+  const { send, login } = await instance(t);
+  const owner = await login();
+  const form = JSON.stringify({ type: 'poll', question: 'Day?', options: ['Tue', 'Wed'], multiple: false });
+  const { id } = await (
+    await send(
+      '/api/artifacts',
+      'POST',
+      { ...draft, kind: 'poll', entry: 'responses.json', files: { 'responses.json': form } },
+      owner,
+    )
+  ).json();
+  const route = '/api/artifacts/' + id;
+  const password = 'test password';
+  const link = await (await send(route + '/shares', 'POST', { rev: 1, password }, owner)).json();
+  await send(
+    route + '/responses/' + link.id,
+    'POST',
+    { rev: 1, expectedTag: link.accessTag, settings: { open: true, showResults: false, expected: 0 } },
+    owner,
+  );
+  const request = { token: link.token, proof: '', participant: '', vote: { expected: 0, choices: [1] } };
+  for (let i = 0; i < 13; i++) {
+    const view = await send('/api/view', 'POST', { token: link.token, password });
+    assert.equal(view.status, 200);
+    request.proof = (await view.json()).responseProof;
+    request.participant = randomBytes(32).toString('hex');
+    assert.equal((await send('/api/responses', 'PUT', request)).status, 200);
+  }
+  for (let i = 0; i < 11; i++) assert.equal((await send('/api/responses', 'PUT', request)).status, 409);
+  assert.equal((await send('/api/responses', 'PUT', request)).status, 429);
+  assert.equal(
+    (await send('/api/responses', 'PUT', { ...request, participant: randomBytes(32).toString('hex') }))
+      .status,
+    200,
+  );
+});

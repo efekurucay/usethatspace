@@ -9,6 +9,13 @@ import { digest, equal, passwordHash, secret, Sessions } from './access.js';
 import { draftSchema, noteSchema, patchSchema, querySchema, revision } from './validate.js';
 import { unpack, MAX_BUNDLE_BYTES } from './import.js';
 import { bundle } from './export.js';
+import { hasForm } from './responses.js';
+import {
+  manageResponses,
+  managePublicationResponses,
+  participate,
+  responseProof,
+} from './response-routes.js';
 import { routePublication } from './publication.js';
 import { accessTag, changeAccess, changePassword, newAccess } from './shares.js';
 import { tools } from './tools.js';
@@ -200,23 +207,42 @@ export function application(store: Service, config: Config) {
         res.setHeader('Set-Cookie', await sessions.issue(cookie));
         return json({ ok: true });
       }
+      if (!local && path === '/api/responses' && (method === 'POST' || method === 'PUT')) {
+        return json(
+          await participate(
+            store,
+            config.owner,
+            method === 'PUT',
+            await body(req, 12288),
+            async (id, participant) => {
+              await sessions.attempt('responses:' + id, 600);
+              await sessions.attempt('participant:' + participant);
+            },
+          ),
+        );
+      }
       if (method === 'POST' && path === '/api/view') {
         const input = viewSchema.parse(await body(req, 4096));
         const hash = digest(input.token);
         let grant = await store.grant(hash);
         if (grant.passwordHash) {
           if (!input.password) throw new Problem(401, 'Password required');
-          await sessions.attempt('view:' + hash);
+          const until = await sessions.attempt('view:' + hash);
           const supplied = await passwordHash(input.password, grant.passwordHash.split('.')[0]);
           grant = await store.grant(hash);
           if (!equal(supplied, grant.passwordHash ?? '')) throw new Problem(401, 'Incorrect password');
+          // A valid participant must not exhaust the shared password guess budget.
+          await sessions.verified('view:' + hash, until);
         }
         const a = await store.get(grant.artifactId, grant.rev);
+        const responding =
+          hasForm(a) && (await store.responseState(a.id, grant.id, grant.rev, '')).version > 0;
         // A remote file read can overlap a revoke or a change to the reviewed link.
         if ((await store.grant(hash)).accessTag !== grant.accessTag) throw notFound();
         return json({
           ...a,
           id: grant.id,
+          ...(responding ? { responseProof: responseProof(config.owner, grant) } : {}),
           space: '',
           sources: [],
           summary: '',
@@ -226,6 +252,9 @@ export function application(store: Service, config: Config) {
         });
       }
       if (!local && !(await sessions.active(cookie))) throw new Problem(401, 'Sign in required');
+      const remote = path.match(/^\/api\/publications\/([a-f0-9]{64})\/responses$/);
+      if (!local && remote && method === 'POST')
+        return json(await managePublicationResponses(store, remote[1], await body(req, 4096)));
       const publication = path.match(/^\/api\/publications\/([a-f0-9]{64})$/);
       if (!local && publication) {
         const input = method === 'GET' ? null : await body(req);
@@ -280,6 +309,8 @@ export function application(store: Service, config: Config) {
           .parse(await body(req, 4096));
         return json(await store.checkpoint(id, rev, label, expected));
       }
+      if (!local && action === 'responses' && item && method === 'POST')
+        return json(await manageResponses(store, id, item, await body(req, 4096)));
       if (item && !['shares', 'comments'].includes(action)) throw notFound();
       if (action === 'head' && method === 'GET') return json({ rev: await store.head(id) });
       if (action === 'state' && method === 'GET')

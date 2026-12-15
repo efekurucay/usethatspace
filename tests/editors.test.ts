@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readForm, slots } from '../src/responses.js';
 import { kinds } from '../src/model.js';
 import { validateDraft } from '../src/validate.js';
 import { parseGrid, printGrid, tableFor, readData, convertData } from '../web/editors/data.js';
@@ -14,6 +15,20 @@ test('each template can become a private draft and open in its editor', () => {
     validateDraft({ ...base, kind, space: 'Samples', summary: '', sources: [] });
     const text = base.files[base.entry];
     assert.ok(text.length > 0);
+    if (kind === 'poll' || kind === 'availability') {
+      assert.equal(base.entry, 'responses.json');
+      const form = readForm(text, kind);
+      assert.equal(form.type, kind);
+      if (form.type === 'poll') assert.deepEqual(slots(form), form.options);
+      else {
+        assert.equal(form.dates.length, 3);
+        assert.equal(slots(form).length, 36);
+        for (const day of form.dates) {
+          const weekday = new Date(day + 'T12:00:00Z').getUTCDay();
+          assert.ok(weekday > 0 && weekday < 6);
+        }
+      }
+    }
     if (kind === 'design') assert.ok(parseShapes(text).length > 1);
     if (kind === 'whiteboard') {
       assert.equal(base.entry, 'board.excalidraw');

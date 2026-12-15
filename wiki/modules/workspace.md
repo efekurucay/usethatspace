@@ -8,7 +8,7 @@ One owner manages a library of private artifacts. An agent can continue an artif
 | ------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
 | `/`          | The owner signs in and browses metadata.                                                   | [Owner and Gate](../../web/main.tsx), [Library](../../web/Library.tsx)                           |
 | `/a/{id}`    | The owner inspects, edits, duplicates or exports a bundle. Signing in keeps the target ID. | [Studio and Workspace](../../web/Studio.tsx), [Source](../../web/Source.tsx)                     |
-| `/s#{token}` | A visitor opens a read-only revision, with a password prompt if configured.                | [Public](../../web/main.tsx), [Viewer](../../web/Studio.tsx), [HTTP handlers](../../src/http.ts) |
+| `/s#{token}` | A visitor views a revision and can answer an enabled [form](responses.md).                | [Public](../../web/main.tsx), [Viewer](../../web/Studio.tsx), [HTTP handlers](../../src/http.ts) |
 
 ### Find and create
 
@@ -28,7 +28,7 @@ Open **History** to inspect a saved revision. **Compare with current** [compares
 
 **Name checkpoint** attaches a private label of up to 80 characters to a selected revision. Renaming and removal require the expected label. If another edit wins, reload the label before retrying. These actions leave artifact contents, revision numbers and links untouched.
 
-**Share** opens a review dialog with the precise revision and a list of included paths. **Create link** grants read access to all files at that revision. Optional password and local expiration settings apply to this link. The raw link is displayed once. Copy it before leaving. Choose **Edit access** to add, change or remove a password or expiration. Review the settings before **Confirm access**. This keeps the URL and revision intact. Extending an expired link restores access for people who retained the URL and any required password. Updating a link to the current revision preserves these settings. Both revision updates and revocations require confirmation. A concurrent change invalidates the reviewed [link guard](publication.md).
+**Share** opens a review dialog with the precise revision and a list of included paths. **Create link** grants read access to all files at that revision. Optional password and local expiration settings apply to this link. The raw link is displayed once. Copy it before leaving. Choose **Edit access** to add, change or remove a password or expiration. Review the settings before **Confirm access**. This keeps the URL and revision intact. Extending an expired link restores access for people who retained the URL and any required password. Updating a link to the current revision preserves these settings. [Responses](responses.md) are opt-in for each link and revision. Both revision updates and revocations require confirmation. A concurrent change invalidates the reviewed [link guard](publication.md).
 
 ## Invariants and failures
 

@@ -3,6 +3,8 @@ import { Check, CircleCheck, LockKeyhole, RefreshCw, RotateCcw, Send, ShieldChec
 import { Problem, type Artifact, type Comment, type Note, type Revision, type Share } from '../src/model.js';
 import { Age, Copy, dateText, Modal, Notice, reason, request, root } from './ui.js';
 import { AccessForm, describeAccess, type AccessSettings } from './LinkAccess.js';
+import { hasForm, supportsResponses } from '../src/responses.js';
+import { ResponseControls } from './Responses.js';
 import { Comparison } from './Comparison.js';
 
 export function InfoPanel({
@@ -494,7 +496,7 @@ export function Sharing({ artifact }: { artifact: Artifact }) {
       <div className="disclosure">
         <strong>
           <ShieldCheck size={17} />
-          Read-only link · Revision {artifact.rev}
+          {hasForm(artifact) ? 'Responses off by default' : 'Read-only link'} · Revision {artifact.rev}
         </strong>
         <p>
           Anyone with access can read and copy {count === 1 ? 'the file' : `all ${count} files`} in this
@@ -539,6 +541,20 @@ export function Sharing({ artifact }: { artifact: Artifact }) {
                   Revision {share.rev} · {share.id.slice(0, 8)} {share.protected && <LockKeyhole size={13} />}
                 </strong>
                 <small>{describeAccess(share)}</small>
+                {supportsResponses(artifact) && (
+                  <ResponseControls
+                    key={share.accessTag}
+                    artifactId={artifact.id}
+                    share={share}
+                    initial={hasForm(artifact) && link?.id === share.id}
+                  />
+                )}
+                {supportsResponses(artifact) && pending === 'DELETE' + share.id && (
+                  <small>Revoking this link deletes all its responses.</small>
+                )}
+                {supportsResponses(artifact) && pending === 'PATCH' + share.id && (
+                  <small>Changing revisions closes collection. Review the new form before reopening.</small>
+                )}
                 {pending === 'access' + share.id ? (
                   <AccessForm
                     current={share}

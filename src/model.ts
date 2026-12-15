@@ -1,8 +1,12 @@
+import type { ResponseState, Settings, Vote } from './responses.js';
+
 export const kinds = [
   'html',
   'docs',
   'slides',
   'dashboard',
+  'poll',
+  'availability',
   'design',
   'design-system',
   'whiteboard',
@@ -112,6 +116,10 @@ export type Awaitable<T> = {
 };
 
 export interface Library {
+  responseState(id: string, shareId: string, rev: number, participant?: string): ResponseState;
+  responseRevisions(id: string, shareId: string): number[];
+  configureResponses(id: string, shareId: string, rev: number, tag: string, settings: Settings): void;
+  submitResponse(grant: Grant, participant: string, vote: Vote): void;
   readData(id: string, rev: number): import('./app-data.js').AppData;
   writeData(id: string, rev: number, expected: number, value: unknown): import('./app-data.js').AppData;
   close(): void;

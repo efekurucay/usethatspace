@@ -2,8 +2,10 @@
 
 | Path | Responsibility |
 | --- | --- |
-| cloudflare/ | Worker entrypoint, D1 schema and adapter, private R2 files, local integration test |
+| cloudflare/ | Worker entrypoint, D1 schema and adapter, private R2 or D1 files, local integration test |
 | src/records.ts | Query and revision rules common to SQLite and D1 |
+| src/responses.ts, src/response-routes.ts and src/response-store.ts | Form definitions, owner and visitor authorization, SQL guards and aggregates |
+| web/Responses.tsx and web/editors/Responses.tsx | Hosted participation, owner controls, poll editor and availability grid |
 | src/app-data.ts | JSON state limits, optimistic versions and response contract |
 | web/Preview.tsx and src/frame.ts | Sandboxed application port and per-preview permission checks |
 | desktop/ | Electron windows, session isolation, native packaging and packaged tests |

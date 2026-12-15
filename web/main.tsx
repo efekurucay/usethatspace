@@ -153,7 +153,7 @@ function Owner() {
 }
 
 function Public() {
-  const [artifact, setArtifact] = useState<Artifact>();
+  const [artifact, setArtifact] = useState<Artifact & { responseProof?: string }>();
   const [protectedLink, setProtectedLink] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

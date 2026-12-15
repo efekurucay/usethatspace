@@ -67,6 +67,8 @@ test('desktop requires its private window and never serves local grants or HTTP 
   for (const path of [
     '/mcp',
     '/api/view',
+    '/api/responses',
+    '/api/artifacts/x/responses/y',
     '/api/login',
     '/api/artifacts/x/shares',
     '/api/publications/' + 'a'.repeat(64),

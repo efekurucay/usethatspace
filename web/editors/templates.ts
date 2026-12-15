@@ -54,7 +54,48 @@ export default function Counter() {
 `,
 );
 
+function meeting() {
+  const date = new Date();
+  date.setHours(12, 0, 0, 0);
+  const dates: string[] = [];
+  while (dates.length < 3) {
+    date.setDate(date.getDate() + 1);
+    if (date.getDay() === 0 || date.getDay() === 6) continue;
+    dates.push(
+      [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+        .map((n) => String(n).padStart(2, '0'))
+        .join('-'),
+    );
+  }
+  return {
+    type: 'availability',
+    question: 'When can we meet?',
+    dates,
+    start: '09:00',
+    end: '12:00',
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    duration: 45,
+  };
+}
+
 export const templates: Record<Kind, Pick<Draft, 'title' | 'entry' | 'files'>> = {
+  poll: template(
+    'Team poll',
+    'responses.json',
+    JSON.stringify(
+      {
+        type: 'poll',
+        question: 'What should we explore next?',
+        options: ['New features', 'Usability', 'Performance'],
+        multiple: false,
+      },
+      null,
+      2,
+    ),
+  ),
+  get availability() {
+    return template('Team meeting', 'responses.json', JSON.stringify(meeting(), null, 2));
+  },
   html: template(
     'Field notes',
     'index.html',

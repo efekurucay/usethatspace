@@ -7,7 +7,7 @@ import schema from './schema.sql?raw';
 
 interface Bindings {
   DB: D1Database;
-  FILES: R2Bucket;
+  FILES?: R2Bucket;
   ASSETS: Fetcher;
   UTS_ORIGIN: string;
   UTS_OWNER_TOKEN: string;
@@ -19,27 +19,41 @@ const port = 8787;
 let started = false;
 
 async function prepareDatabase(db: D1Database) {
-  const tables = await db
+  const objects = await db
     .prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'",
+      "SELECT name,type FROM sqlite_master WHERE type IN ('table','trigger') AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'",
     )
-    .all<{ name: string }>();
-  const names = new Set(tables.results.map((row) => row.name));
+    .all<{ name: string; type: string }>();
+  const names = new Map(objects.results.map((row) => [row.name, row.type]));
+  // Keep the semicolon inside a trigger body. Each top-level statement is CREATE.
+  const definitions = schema.trim().split(/;\s*(?=CREATE )/);
   if (names.size === 0) {
-    // Only bootstrap an empty, dedicated database. A concurrent first visit can run the same DDL safely.
-    await db.batch(
-      schema
-        .split(';')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .map((s) => db.prepare(s)),
-    );
+    await db.batch(definitions.map((s) => db.prepare(s)));
     return;
   }
-  for (const match of schema.matchAll(/TABLE IF NOT EXISTS (\w+)/g)) {
-    if (!names.has(match[1])) throw new Error('Incomplete schema');
+  const responses = ['response_rounds', 'responses', 'close_response_round'];
+  const additions = responses.every((name) => !names.has(name)) ? responses : [];
+  if (!names.has('bundle_chunks')) additions.push('bundle_chunks');
+  const pending: D1PreparedStatement[] = [];
+  for (const ddl of definitions) {
+    const definition = /(TABLE|TRIGGER) IF NOT EXISTS (\w+)/.exec(ddl);
+    if (!definition) continue;
+    const [, type, name] = definition;
+    if (names.get(name) === type.toLowerCase()) continue;
+    if (!additions.includes(name)) throw new Error('Incomplete schema');
+    pending.push(db.prepare(ddl));
   }
-  await db.prepare('SELECT objectKey FROM revisions LIMIT 0').all();
+  await db
+    .prepare(
+      'SELECT r.objectKey,s.id,s.artifactId,s.rev,s.passwordHash,s.expiresAt FROM revisions r, shares s LIMIT 0',
+    )
+    .all();
+  if (
+    !names.has('bundle_chunks') &&
+    (await db.prepare("SELECT 1 FROM revisions WHERE objectKey LIKE 'd1/%' LIMIT 1").first())
+  )
+    throw new Error('Missing D1 file data');
+  if (pending.length) await db.batch(pending);
 }
 
 export default {

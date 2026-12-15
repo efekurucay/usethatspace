@@ -14,6 +14,8 @@ The [HTTP handler](../../src/http.ts) authenticates the hosted owner. [routePubl
 | PATCH | Reviewed link guard, expiresAt and optional password | Updates access in place without sending files or changing the revision |
 | DELETE | Reviewed link guard | Revokes only that link and removes its mapping |
 
+POST to the publication's `/responses` subpath to inspect or manage [responses](responses.md). Repinning closes the previous round. Revocation removes the associated rounds and ballots.
+
 The link grants read access to all bundled files. A password and expiration are optional. Only the creation response contains the raw token. The server stores its digest and a salted hash of any password. A share password travels to the selected server, so choose a separate password for each link. See [trust boundaries](security.md) for the reader flow.
 
 The guard carries `expected`, `expectedShareId` and `expectedTag` from the observed `rev`, `shareId` and `accessTag`. [Link access](../../src/shares.ts) derives the opaque tag from the grant ID, pinned revision, password hash and expiration. A tag is a consistency check and grants no access. Hosted owner requests to `/api/artifacts/{id}/shares/{shareId}` also require the observed `expectedTag` for PATCH or DELETE. A PATCH either sets `rev` or changes access. To change access, omit `password` to retain the existing one, supply 8–256 characters to replace it, or pass null to remove it. Set `expiresAt` to a future ISO timestamp with a timezone, or null to remove the limit. Changing access can reactivate an expired link. Review the confirmation first.

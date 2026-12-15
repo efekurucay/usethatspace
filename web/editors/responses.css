@@ -1,0 +1,321 @@
+.uts-response-editor {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  line-height: 1.45;
+}
+
+.uts-form-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px;
+  flex: 0 0 330px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.uts-form-settings > strong,
+.uts-multiple,
+.uts-form-row,
+.uts-dates,
+.uts-schedule-header,
+.uts-best {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.uts-form-settings > strong svg {
+  color: var(--accent);
+}
+
+.uts-form-settings .field :is(input, select, textarea),
+.uts-form-settings button {
+  padding: 9px 10px;
+  font-size: 14px;
+  font-weight: 400;
+  min-height: 38px;
+  max-width: 100%;
+}
+
+.uts-form-settings button {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.uts-form-row > :is(label, input) {
+  flex: 1;
+  min-width: 0;
+}
+
+.uts-form-row > button {
+  flex: none;
+}
+
+.uts-dates {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.uts-dates button {
+  border: none;
+  border-radius: 18px;
+  color: #30409b;
+  background: var(--focus);
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.uts-dates button:disabled {
+  opacity: 1;
+}
+
+.uts-dates button:disabled svg {
+  display: none;
+}
+
+.uts-multiple {
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.uts-multiple input,
+.uts-ballot input {
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  width: 17px;
+  height: 17px;
+  cursor: inherit;
+}
+
+.uts-form-preview {
+  min-width: 0;
+  flex: 1;
+  padding: clamp(16px, 4cqi, 48px);
+  overflow: auto;
+}
+
+.uts-form-preview > div {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.uts-form-preview .uts-ballot {
+  padding: clamp(16px, 3cqi, 32px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 3px 12px #22253c05;
+}
+
+.uts-ballot {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 14px;
+  text-align: left;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.uts-ballot h3 {
+  margin: 0;
+  letter-spacing: -0.5px;
+  line-height: 1.25;
+  font-size: 21px;
+  font-weight: 630;
+  text-wrap: balance;
+}
+
+.uts-ballot-meta {
+  margin: 6px 0 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.uts-poll-options,
+.uts-schedule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.uts-poll-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 14px;
+  min-height: 48px;
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: default;
+  overflow: hidden;
+  font-weight: 500;
+}
+
+.uts-poll-option:has(input:enabled) {
+  cursor: pointer;
+}
+
+.uts-poll-option:has(input:enabled):hover,
+.uts-poll-option[data-selected='true'] {
+  border-color: #a1aceb;
+  background: #f6f7ff;
+}
+
+.uts-poll-option:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.uts-poll-option i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  background: #e4e8ff;
+}
+
+.uts-poll-option strong {
+  flex: none;
+  font-size: 13px;
+  margin-left: auto;
+  color: #3548ba;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.uts-schedule-header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.uts-schedule-header select {
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  max-width: 100%;
+}
+
+.uts-best {
+  align-items: flex-start;
+  padding: 12px;
+  background: #e6f7f1;
+  border-radius: var(--radius);
+  color: #115e53;
+  font-size: 13px;
+}
+
+.uts-best svg {
+  margin-top: 2px;
+  flex: none;
+}
+
+.uts-best b {
+  display: block;
+  font-weight: 630;
+}
+
+.uts-time-grid {
+  overflow: auto;
+  max-height: min(70vh, 550px);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.uts-time-grid table {
+  width: 100%;
+  border-spacing: 3px;
+  font: inherit;
+  user-select: none;
+}
+
+.uts-time-grid th {
+  position: sticky;
+  z-index: 1;
+  padding: 6px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--paper);
+  white-space: nowrap;
+  text-align: center;
+}
+
+.uts-time-grid thead th {
+  top: 0;
+  min-width: 60px;
+}
+
+.uts-time-grid th:first-child {
+  left: 0;
+  width: 1%;
+  min-width: 48px;
+}
+
+.uts-time-grid thead th:first-child {
+  z-index: 2;
+}
+
+.uts-time-grid th span,
+.uts-time-grid th small {
+  display: block;
+}
+
+.uts-time-grid th span {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.uts-time-grid td {
+  padding: 0;
+}
+
+.uts-time-grid td :is(span, button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  border-radius: 5px;
+  padding: 4px;
+  width: 100%;
+  min-height: 32px;
+  font-weight: 600;
+}
+
+.uts-time-grid td[data-selected='true'] :is(span, button) {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.uts-time-grid td button:focus-visible {
+  outline: 3px solid #1829ac;
+  outline-offset: -3px;
+}
+.uts-time-grid td button:enabled:hover {
+  box-shadow: inset 0 0 0 2px #6877da;
+}
+
+@container (max-width: 730px) {
+  .uts-response-editor {
+    display: block;
+    overflow: auto;
+  }
+  .uts-form-settings {
+    padding: 18px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .uts-form-preview {
+    overflow: visible;
+  }
+}

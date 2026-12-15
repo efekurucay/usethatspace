@@ -1,0 +1,65 @@
+.participation {
+  flex: 1;
+  overflow: auto;
+  padding: clamp(12px, 4vw, 48px);
+  min-width: 0;
+}
+.response-sheet {
+  margin: auto;
+  width: min(100%, 830px);
+  background: var(--paper);
+  padding: clamp(16px, 3vw, 36px);
+  border: 1px solid var(--line);
+  box-shadow: 0 5px 20px #18192406;
+  border-radius: 16px;
+}
+.response-heading,
+.response-heading span,
+.response-footer span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.response-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.response-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.response-footer small {
+  flex: 1 1 225px;
+}
+.response-footer span {
+  color: #146347;
+  font-size: 13px;
+}
+.response-controls {
+  min-width: 0;
+  width: 100%;
+}
+.response-controls > .form-stack {
+  padding: 16px 0 6px;
+}
+.response-controls .row {
+  flex-wrap: wrap;
+}
+.response-controls .field select {
+  max-width: 100%;
+}
+.response-controls input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+@media (max-width: 520px) {
+  .response-footer > button {
+    width: 100%;
+  }
+}

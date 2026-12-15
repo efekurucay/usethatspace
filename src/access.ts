@@ -65,7 +65,7 @@ export class Sessions extends SessionCookie {
     if (!equal(owner, token)) throw new Problem(401, 'Invalid owner token');
     this.attempts.delete(key);
   }
-  attempt(key: string) {
+  attempt(key: string, limit = 12) {
     const now = Date.now();
     let budget = this.attempts.get(key);
     if (!budget || now >= budget.until) {
@@ -73,6 +73,11 @@ export class Sessions extends SessionCookie {
       this.attempts.set(key, budget);
       if (this.attempts.size > 2048) this.attempts.delete(this.attempts.keys().next().value!);
     }
-    if (++budget.count > 12) throw new Problem(429, 'Try again in one minute');
+    if (++budget.count > limit) throw new Problem(429, 'Try again in one minute');
+    return budget.until;
+  }
+  verified(key: string, until: number) {
+    const budget = this.attempts.get(key);
+    if (budget?.until === until && budget.count > 0) budget.count--;
   }
 }

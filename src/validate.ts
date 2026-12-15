@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { responseForm } from './responses.js';
 import { kinds, Problem, type Draft } from './model.js';
 
 export const revision = z.number().int().positive();
@@ -69,6 +70,7 @@ export function validateDraft(input: Draft): void {
   if (!result.success) throw new Problem(400, 'Invalid artifact metadata or file path');
   const { files, entry } = result.data;
   if (!Object.hasOwn(files, entry)) throw new Problem(400, 'Entry file is missing');
+  if (input.kind === 'poll' || input.kind === 'availability') responseForm(input);
   for (const body of Object.values(files)) {
     const header = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+);base64,/i.exec(body);
     if (header) {

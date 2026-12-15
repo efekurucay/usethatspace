@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { digest } from './access.js';
 import { type Library, Problem } from './model.js';
+import { reportSchema, slots } from './responses.js';
+import { responseCommand } from './response-routes.js';
 import { revision } from './validate.js';
 import { accessTag, changeAccess, checkExpiration, newAccess } from './shares.js';
 
@@ -35,6 +37,11 @@ const action = profile.extend({ id: z.string().uuid() });
 const guard = { expected: revision, expectedShareId: z.string().uuid(), expectedTag: accessTag };
 const transfer = z.union([
   action.extend({ action: z.literal('inspect') }),
+  action.extend({
+    action: z.literal('responses'),
+    expectedShareId: z.string().uuid(),
+    ...responseCommand.shape,
+  }),
   action.extend({ action: z.literal('revoke'), ...guard }),
   action.extend({ action: z.literal('protect'), ...guard, ...changeAccess }),
   action.extend({ action: z.literal('publish'), sourceRev: revision, expected: z.literal(0), ...newAccess }),
@@ -54,7 +61,7 @@ const signedOut = () => new Problem(403, 'Open this server and sign in before pu
 const unavailable = () =>
   new Problem(502, 'Could not verify the server response. Check the publication before trying again.');
 
-async function responseBody(response: Response) {
+async function responseBody(response: Response, limit = 8192) {
   if (!response.body) throw unavailable();
   const reader = response.body.getReader();
   let count = 0;
@@ -64,7 +71,7 @@ async function responseBody(response: Response) {
       const { value, done } = await reader.read();
       if (done) break;
       count += value.length;
-      if (count > 8192) throw unavailable();
+      if (count > limit) throw unavailable();
       chunks.push(value);
     }
   } finally {
@@ -115,13 +122,18 @@ export function desktopRoutes(store: Library, directory: string, host: DesktopHo
       payload = { title, kind, entry, files, ...options };
     }
     try {
-      const response = await fetch(origin + '/api/publications/' + key, {
-        redirect: 'error',
-        signal: AbortSignal.timeout(30000),
-        method: { inspect: 'GET', revoke: 'DELETE', protect: 'PATCH', publish: 'PUT' }[action],
-        headers: { cookie, origin, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const response = await fetch(
+        origin + '/api/publications/' + key + (action === 'responses' ? '/responses' : ''),
+        {
+          redirect: 'error',
+          signal: AbortSignal.timeout(30000),
+          method: { responses: 'POST', inspect: 'GET', revoke: 'DELETE', protect: 'PATCH', publish: 'PUT' }[
+            action
+          ],
+          headers: { cookie, origin, 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        },
+      );
       if (!response.ok) {
         await response.body?.cancel();
         if (response.status === 401 || response.status === 403) throw signedOut();
@@ -136,6 +148,17 @@ export function desktopRoutes(store: Library, directory: string, host: DesktopHo
           throw new Problem(404, 'Publication unavailable. Check the server address and version.');
         if (response.status === 413) throw new Problem(413, 'This revision exceeds the server upload limit.');
         throw unavailable();
+      }
+      if (action === 'responses') {
+        const report = reportSchema.parse(await responseBody(response, 65536));
+        const length = report.form ? slots(report.form).length : 0;
+        if (
+          command.rev !== report.rev ||
+          report.results.counts.length !== length ||
+          report.results.best.length !== (report.form?.type === 'availability' ? length : 0)
+        )
+          throw unavailable();
+        return report;
       }
       const result = await responseBody(response);
       if (action === 'revoke') {
