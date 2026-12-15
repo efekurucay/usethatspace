@@ -200,37 +200,7 @@ Total,,,=SUM(D2:D4)`,
       2,
     ),
   ),
-  whiteboard: template(
-    'Discovery workshop',
-    'board.json',
-    JSON.stringify(
-      [
-        { type: 'note', x: 55, y: 160, width: 220, height: 150, color: '#fae69b', text: 'What do we know?' },
-        { type: 'arrow', x: 295, y: 235, width: 85, height: 1, color: '#7d8390' },
-        {
-          type: 'note',
-          x: 400,
-          y: 160,
-          width: 220,
-          height: 150,
-          color: '#bcd9f8',
-          text: 'What can we test?',
-        },
-        { type: 'arrow', x: 640, y: 235, width: 85, height: 1, color: '#7d8390' },
-        {
-          type: 'note',
-          x: 745,
-          y: 160,
-          width: 220,
-          height: 150,
-          color: '#d2e8a8',
-          text: 'How will we know?',
-        },
-      ],
-      null,
-      2,
-    ),
-  ),
+  whiteboard: template('Discovery workshop', 'board.excalidraw', workshop()),
   design: template(
     'Studio home',
     'design.json',
@@ -277,3 +247,83 @@ Total,,,=SUM(D2:D4)`,
     ),
   ),
 };
+
+function workshop() {
+  const notes = [
+    { id: 'observe', color: '#ffec99', text: 'What do we\nknow?' },
+    { id: 'test', color: '#a5d8ff', text: 'What can we\ntest?' },
+    { id: 'measure', color: '#b2f2bb', text: 'How will we\nknow?' },
+  ];
+  const elements: Record<string, unknown>[] = [];
+  notes.forEach(({ id, color, text }, i) => {
+    const x = i * 320;
+    const label = id + '-text';
+    const boundElements = [{ type: 'text', id: label }];
+    if (i) boundElements.push({ type: 'arrow', id: 'step-' + i });
+    if (i + 1 < notes.length) boundElements.push({ type: 'arrow', id: 'step-' + (i + 1) });
+    elements.push(
+      {
+        type: 'rectangle',
+        id,
+        x,
+        y: 0,
+        width: 220,
+        height: 158,
+        backgroundColor: color,
+        fillStyle: 'solid',
+        strokeColor: '#343a40',
+        strokeWidth: 1.5,
+        roughness: 1,
+        roundness: { type: 3 },
+        boundElements,
+      },
+      {
+        type: 'text',
+        id: label,
+        x: x + 10,
+        y: 49,
+        width: 200,
+        height: 60,
+        strokeColor: '#212529',
+        fontFamily: 5,
+        fontSize: 24,
+        lineHeight: 1.25,
+        text,
+        originalText: text,
+        textAlign: 'center',
+        verticalAlign: 'middle',
+        containerId: id,
+      },
+    );
+    if (i + 1 < notes.length) {
+      elements.push({
+        type: 'arrow',
+        id: 'step-' + (i + 1),
+        x: x + 234,
+        y: 79,
+        width: 72,
+        height: 0,
+        strokeColor: '#495057',
+        points: [
+          [0, 0],
+          [72, 0],
+        ],
+        endArrowhead: 'arrow',
+        startBinding: { elementId: id, focus: 0, gap: 14 },
+        endBinding: { elementId: notes[i + 1].id, focus: 0, gap: 14 },
+      });
+    }
+  });
+  return JSON.stringify(
+    {
+      type: 'excalidraw',
+      version: 2,
+      source: 'Use That Space',
+      elements: elements.map((element, i) => ({ ...element, version: 1, seed: 100 + i })),
+      appState: { viewBackgroundColor: '#ffffff' },
+      files: {},
+    },
+    null,
+    2,
+  );
+}

@@ -204,7 +204,6 @@ export function Canvas({ text, write, readOnly, artifact }: ViewProps) {
   const [penColor, setPenColor] = useState('#263246');
   const [exportError, setExportError] = useState(false);
   const art = useRef<SVGSVGElement>(null);
-  const board = artifact.kind === 'whiteboard';
   const result = useMemo(() => parseResult(() => parseShapes(text)), [text]);
   if (!result.value) return <Invalid reason={result.error} />;
   const shapes = result.value;
@@ -376,12 +375,7 @@ export function Canvas({ text, write, readOnly, artifact }: ViewProps) {
             viewBox="0 0 1024 600"
             role="img"
             aria-label={artifact.title}
-            className={
-              'uts-canvas' +
-              (board ? '' : ' uts-artboard') +
-              (readOnly ? '' : ' is-editable') +
-              (pen ? ' is-pen' : '')
-            }
+            className={'uts-canvas uts-artboard' + (readOnly ? '' : ' is-editable') + (pen ? ' is-pen' : '')}
             onPointerDown={start}
             onPointerMove={motion}
             onPointerCancel={() => setDrag(null)}
@@ -394,7 +388,7 @@ export function Canvas({ text, write, readOnly, artifact }: ViewProps) {
               setDrag(null);
             }}
           >
-            {!board && <rect width="1024" height="600" fill="#fff" />}
+            <rect width="1024" height="600" fill="#fff" />
             {scene.map((s, i) => (
               <g key={i} transform={`translate(${s.x} ${s.y})`} data-layer={i}>
                 <Vector shape={s} />

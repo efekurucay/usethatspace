@@ -21,7 +21,7 @@ const guides: Record<(typeof kinds)[number], string> = {
   design:
     'Use a JSON design scene. Example entry design.json is an array of {type:"rect",x:10,y:10,width:100,height:80,color:"#ff3399"}. Shapes support rect, ellipse, text, diamond, arrow, note and pen.',
   whiteboard:
-    'Use a JSON board. Example board.json is an array of {type:"note",x:10,y:10,width:180,height:140,color:"#ffcc66",text:"Idea"}. Use arrow or pen to connect shapes.',
+    'For a new whiteboard use board.excalidraw with Excalidraw scene JSON (type "excalidraw", version 2, at most 3000 elements, embedded PNG/JPEG/WebP/GIF only). No embeds. For concise creation, board.json accepts up to 300 shapes, e.g. [{"type":"note","x":10,"y":10,"width":180,"height":140,"color":"#ffcc66","text":"Idea"}]. Support rect, note, ellipse, diamond, text, arrow (signed width and height) and pen (relative points). Visual edits save native Excalidraw JSON. Inspect the entry first, preserve IDs, bindings and files, and keep text and originalText in sync.',
   'design-system':
     'Use a JSON token file. Set colors.surface, colors.ink, colors.accent, colors.highlight to #rrggbb, font to serif/sans-serif/monospace, spacing and radius to 0..64.',
 };

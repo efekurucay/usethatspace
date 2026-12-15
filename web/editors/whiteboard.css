@@ -1,0 +1,22 @@
+.uts-board {
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  position: relative;
+  isolation: isolate;
+}
+
+/* Keep file transfer and external library actions under workspace control. */
+.uts-board
+  .excalidraw
+  :is(
+    .default-sidebar-trigger,
+    [role='tab'][aria-controls$='-content-library'],
+    .library-menu-control-buttons,
+    .library-menu-dropdown-container,
+    [data-testid='addToLibrary'],
+    [data-testid='toolbar-embeddable'],
+    [data-testid='toolbar-laser'] + div
+  ) {
+  display: none;
+}

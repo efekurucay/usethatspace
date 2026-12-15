@@ -231,8 +231,23 @@ async function run(link) {
     await button(counter, 'Load saved count').click();
     await button(library, 'Allow for this preview').click();
     await expect(counter.getByRole('heading')).toHaveText('1');
+    await button(library, 'Back to library').click();
+    await button(library, 'New artifact').click();
+    await library.getByRole('dialog').getByRole('button', { name: 'Whiteboard' }).click();
+    await button(library, 'Create artifact').click();
+    const canvas = library.locator('.uts-board canvas.interactive');
+    await expect(canvas).toBeVisible();
+    await expect(button(library, 'Save')).toBeDisabled();
+    await library.getByTestId('toolbar-rectangle').click({ force: true });
+    const bounds = await canvas.boundingBox();
+    await library.mouse.move(bounds.x + 260, bounds.y + 111);
+    await library.mouse.down();
+    await library.mouse.move(bounds.x + 405, bounds.y + 178, { steps: 10 });
+    await library.mouse.up();
+    await button(library, 'Save').click();
+    await expect(library.getByText('Saved · r2')).toBeVisible();
     console.log(
-      'Verified local isolation, export, remote sign-in, link controls, API consent and React storage across restart.',
+      'Verified Excalidraw editing, local isolation, export, remote sign-in, link controls, API consent and React storage across restart.',
     );
   } finally {
     if (app) await app.close();

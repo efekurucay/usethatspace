@@ -14,7 +14,22 @@ test('each template can become a private draft and open in its editor', () => {
     validateDraft({ ...base, kind, space: 'Samples', summary: '', sources: [] });
     const text = base.files[base.entry];
     assert.ok(text.length > 0);
-    if (kind === 'whiteboard' || kind === 'design') assert.ok(parseShapes(text).length > 1);
+    if (kind === 'design') assert.ok(parseShapes(text).length > 1);
+    if (kind === 'whiteboard') {
+      assert.equal(base.entry, 'board.excalidraw');
+      const board = JSON.parse(text);
+      assert.equal(board.type, 'excalidraw');
+      assert.equal(board.version, 2);
+      const ids = new Set(board.elements.map((item: { id: string }) => item.id));
+      assert.equal(ids.size, board.elements.length);
+      for (const item of board.elements) {
+        for (const binding of item.boundElements ?? []) assert.ok(ids.has(binding.id));
+        if (item.type === 'arrow') {
+          assert.ok(ids.has(item.startBinding.elementId));
+          assert.ok(ids.has(item.endBinding.elementId));
+        }
+      }
+    }
     if (kind === 'design-system') assert.equal(parseTheme(text).font, 'serif');
     if (kind === 'sheets') assert.equal(calculator(parseGrid(text))(4, 3), 6080);
     if (kind === 'dashboard') assert.equal(tableFor(base.entry, text).length, 7);

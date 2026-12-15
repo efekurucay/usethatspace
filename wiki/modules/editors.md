@@ -19,7 +19,8 @@ Use **Source** to edit a file directly or recover a file that fails to render. H
 | `dashboard`            | CSV, TSV or JSON            | [Dashboard](../../web/editors/Tables.tsx) accepts a table with headers or a JSON array of flat records. Sort and filter, select a label and numeric metric, then switch between bar and line views. Totals cover all matching rows. The chart and table show the current 30-row page.                         |
 | `sheets`               | CSV or TSV                  | [Sheets](../../web/editors/Tables.tsx) treats each tabular file as a tab. Edit cells, paste tab-separated ranges, add rows, columns or tabs and calculate in the formula bar.                                                                                                                                 |
 | `data`                 | JSON, YAML, XML, CSV or TSV | [DataView](../../web/editors/DataView.tsx) shows a collapsible tree with validation and source editing. Export the parsed value as JSON or YAML. CSV export requires tabular data. Conversion can lose comments, attribute conventions and type details. Preserve the source for lossless interchange.        |
-| `design`, `whiteboard` | JSON shape array            | [Canvas](../../web/editors/Visual.tsx) supports dragging, labeling, resizing via dimensions, coloring and reordering layers, freehand strokes, duplicate, remove, SVG and PNG export.                                                                                                                         |
+| `whiteboard`           | Excalidraw scene JSON       | [Whiteboard](../../web/editors/Whiteboard.tsx) provides an infinite canvas, arrows, labels, freehand strokes, images and Excalidraw, PNG and SVG downloads. |
+| `design`               | JSON shape array            | [Canvas](../../web/editors/Visual.tsx) supports dragging, labeling, resizing via dimensions, coloring and reordering layers, freehand strokes, duplicate, remove, SVG and PNG export.                                                                                                                         |
 | `design-system`        | JSON token object           | [DesignSystem](../../web/editors/Visual.tsx) previews color, typography, radius, spacing and contrast ratios. Export CSS custom properties for use in other bundles.                                                                                                                                          |
 
 ## Invariants and failures
@@ -50,6 +51,14 @@ The parser reads referenced tabs on demand from the displayed revision or draft.
 
 The data viewer escapes formula-like values in converted CSV downloads. Source files and the original ZIP retain the author's formulas. Check any untrusted file before opening it in external spreadsheet software.
 
+### Whiteboard
+
+**New artifact → Whiteboard** accepts a UTF-8 `.excalidraw` file or starts from an editable example. Use **Source** to edit JSON, replace the entry or repair an invalid file. [Scene validation](../../web/editors/board.ts) accepts Excalidraw version 2 with up to 3,000 elements and embedded PNG, JPEG, GIF and WebP files. **Add image** accepts files up to 7 MiB each. The entire bundle including base64 data must fit in 10 MiB.
+
+Agents can supply a compact array of up to 300 [shapes](#canvas-and-themes) in `board.json`. Signed arrow displacements and relative pen points are preserved. The first drawing edit writes native scene JSON to the same draft entry. Read the entry before patching it. Keep element IDs, bindings, original text, displayed text and referenced images consistent.
+
+Opening, panning, zooming and exporting leave the source untouched. Save commits the current draft while retaining the other files and the original revision. History and share links allow navigation and downloads. There is no live co-editing. Export as `.excalidraw` for editing or PNG for a fixed appearance. SVG export strips clickable links and relies on the viewer's fonts.
+
 ### Canvas and themes
 
 [Shape validation](../../web/editors/shapes.ts) accepts an array of up to 300 layers on a 1024 × 600 surface. Later elements appear above earlier ones. Coordinates and dimensions are numbers from −4096 through 4096. Width and height must be positive for shapes other than arrows and pen strokes. Arrows use signed dimensions as a displacement. Pen points are offsets from the stroke origin, with at most 1,500 pairs per stroke. Supported types are `rect`, `ellipse`, `text`, `note`, `diamond`, `arrow` and `pen`. Colors use six hex digits. Optional text is limited to 1,000 characters and type size to 8–120. Keep important content inside the visible bounds when exporting.
@@ -74,6 +83,6 @@ Themes require the four named colors below, a generic font family (`serif`, `san
 
 ## Verification
 
-[Unit tests](../../tests/editors.test.ts) cover templates, parsing, formulas, validation and diagram isolation. [Editor browser tests](../../e2e/editors.spec.ts) exercise authoring, persistence, exports and interactive charts. [Workspace tests](../../e2e/workspace.spec.ts) check the shared and owner views at phone width and exercise the HTML sandbox.
+[Unit tests](../../tests/editors.test.ts) cover templates, parsing, formulas, validation and diagram isolation. [Editor browser tests](../../e2e/editors.spec.ts) exercise authoring, persistence, exports and interactive charts. [Whiteboard tests](../../e2e/whiteboard.spec.ts) cover import, local font loading, scene revisions, downloads and reader controls. [Workspace tests](../../e2e/workspace.spec.ts) check the shared and owner views at phone width and exercise the HTML sandbox.
 
 Run `npm run check`, `npm test`, `npm run build` and `npm run e2e` from the repository root. Future interoperability work belongs in the [roadmap](../roadmap.md).

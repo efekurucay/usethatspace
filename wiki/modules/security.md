@@ -16,6 +16,10 @@ The owner explicitly selects a revision. A random 256-bit link token appears onc
 
 The viewer receives every file in the pinned revision, including raw data, unused assets and any embedded notes. The response omits private summary, source references, comments and workspace name. Revocation affects future fetches. It cannot erase copies already obtained. An archived item can still have live links.
 
+## Whiteboards
+
+[Whiteboard](../../web/editors/Whiteboard.tsx) runs in the workspace. [Scene validation](../../web/editors/board.ts) checks element types, identifiers and embedded raster image references before rendering. Only the background and grid preferences pass through from imported app state. Embeddable web pages, SVG image imports and link navigation are disabled. Fonts load from the application or the device. Review the entire JSON before publishing, including image data, links and elements outside the visible area.
+
 ## HTML
 
 [Preview](../../web/Preview.tsx) sends the selected files to [a dedicated document](../../src/frame.ts) over a preview-specific MessageChannel. The parent verifies the source window, opaque origin and message type. The iframe and response sandbox allow scripts without same-origin access. A restrictive content policy blocks ordinary external resource loads and form submission. Relative bundled scripts, links, images and local fetch calls are resolved from the file map. [React compilation](react.md) runs in a dedicated browser worker. App and package code execute inside the opaque frame. The trusted parent checks the current saved revision for [private JSON state](app-data.md) and owner-approved [external JSON reads](api-access.md). The port closes when the preview changes or unmounts.

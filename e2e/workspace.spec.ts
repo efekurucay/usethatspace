@@ -110,6 +110,8 @@ test.describe('Mobile library', () => {
           await expect(frame.locator('#note')).toHaveText('What do you want to explore?');
         } else {
           await expect(page.locator('.uts-editor')).toBeVisible();
+          if (kind === 'whiteboard')
+            await expect(page.locator('.uts-board canvas.interactive')).toBeVisible();
           await expect(page.locator('.uts-invalid')).toHaveCount(0);
         }
         await expect(page.getByRole('alert')).toHaveCount(0);

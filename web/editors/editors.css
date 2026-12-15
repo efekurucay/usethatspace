@@ -14,10 +14,10 @@
 .uts-editor {
   container-type: inline-size;
 }
-.uts-editor button,
-.uts-editor input,
-.uts-editor select,
-.uts-editor textarea {
+.uts-editor button:where(:not(.excalidraw *)),
+.uts-editor input:where(:not(.excalidraw *)),
+.uts-editor select:where(:not(.excalidraw *)),
+.uts-editor textarea:where(:not(.excalidraw *)) {
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--paper);
@@ -26,7 +26,7 @@
   padding: 6px 9px;
   min-width: 0;
 }
-.uts-editor button {
+.uts-editor button:where(:not(.excalidraw *)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -36,27 +36,27 @@
   min-height: 31px;
   white-space: nowrap;
 }
-.uts-editor button:disabled {
+.uts-editor button:where(:not(.excalidraw *)):disabled {
   opacity: 0.38;
   cursor: default;
 }
-.uts-editor button:enabled:hover {
+.uts-editor button:where(:not(.excalidraw *)):enabled:hover {
   background: #f2f3f9;
 }
-.uts-editor button[aria-pressed='true'] {
+.uts-editor button:where(:not(.excalidraw *))[aria-pressed='true'] {
   background: #eef0ff;
   color: var(--accent);
   border-color: #cbd3ff;
 }
-.uts-editor :is(button, input, textarea, summary, select):focus-visible {
+.uts-editor :is(button, input, textarea, summary, select):where(:not(.excalidraw *)):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.uts-editor select {
+.uts-editor select:where(:not(.excalidraw *)) {
   max-width: 170px;
   cursor: pointer;
 }
-.uts-editor input[type='color'] {
+.uts-editor input:where(:not(.excalidraw *))[type='color'] {
   padding: 1px;
   height: 34px;
   cursor: pointer;

@@ -64,7 +64,7 @@ export const formats: Record<
     icon: Shapes,
     color: '#946720',
     tint: '#fff1c3',
-    description: 'Sketch ideas and map out a workflow.',
+    description: 'Sketch ideas on an Excalidraw canvas.',
   },
   mindmap: {
     label: 'Mind map',

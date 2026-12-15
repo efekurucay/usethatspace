@@ -90,11 +90,14 @@ The [agent guide](wiki/modules/agents.md) covers per-agent keys, stdio clients, 
 | Document | Markdown | GFM, local images, supported Mermaid diagrams |
 | Slides | Markdown | Slide editor, ordering, presentation, print |
 | Dashboard | CSV, TSV, JSON | Filters, sorting, metrics and charts |
-| Design and whiteboard | JSON | Shapes, layers, text, SVG and PNG export |
+| Design | JSON | Shapes, layers, text, SVG and PNG export |
+| Whiteboard | Excalidraw JSON | Infinite canvas, arrows, freehand drawing, local images, Excalidraw, SVG and PNG export |
 | Design system | JSON | Color, spacing, typography and CSS variable export |
 | Mind map | Markdown outline | Interactive branch navigation |
 | Spreadsheet | CSV or TSV tabs | Grid, ranges and cross-tab formulas |
 | Data | JSON, YAML, XML, CSV, TSV | Source, validation and structured navigation |
+
+Choose **New artifact → Whiteboard** to start with a sample board or import a `.excalidraw` file. The editor and fonts load from the app. Save a revision to keep your work. Shared readers can explore the drawing and download a copy.
 
 The bundle limit is 100 files and 10 MiB of UTF-8 content including base64 assets. Editors have additional limits. See [format contracts](wiki/modules/editors.md). This release does not provide synchronized collaborative cursors, team roles, Office document fidelity, arbitrary cloud code execution or automatic external data refresh. See the [capability comparison](wiki/research.md) and [roadmap](wiki/roadmap.md).
 

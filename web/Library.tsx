@@ -94,6 +94,14 @@ function Create({
     }
     setBusy(true);
     try {
+      const drawing = form.get('drawing');
+      if (kind === 'whiteboard' && drawing instanceof File && drawing.name) {
+        if (drawing.size > 10 * 1024 * 1024) throw Error('Choose an Excalidraw file up to 10 MiB.');
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(await drawing.arrayBuffer());
+        const { readBoard } = await import('./editors/board.js');
+        readBoard(text);
+        draft.files = { [draft.entry]: text };
+      }
       const result = await request<Artifact>(root, 'POST', draft);
       open(result.id);
     } catch (e) {
@@ -186,6 +194,13 @@ function Create({
           </datalist>
           <small>Choose a space or type a name to create one.</small>
         </label>
+        {kind === 'whiteboard' && (
+          <label className="field">
+            Excalidraw file (optional)
+            <input type="file" name="drawing" accept=".excalidraw" disabled={busy} />
+            <small>Leave empty to start with a sample board.</small>
+          </label>
+        )}
         <label className="field">
           Description (optional)
           <textarea

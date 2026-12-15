@@ -184,26 +184,24 @@ test('data errors are recoverable without losing source', async ({ page }) => {
   await expect(editor.locator('.uts-leaf')).toContainText('24');
 });
 
-for (const kind of ['whiteboard', 'design'] as const) {
-  test(kind + ' supports adding and labeling a layer', async ({ page }) => {
-    const editor = await open(page, kind);
-    await editor
-      .locator('g[data-layer]')
-      .first()
-      .click({ position: { x: 30, y: 30 } });
-    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-    await editor.getByTitle('Add Note').click();
-    await editor.getByLabel('Label').fill('Ready for review');
-    await persist(page);
-    await expect(editor.locator('svg text').filter({ hasText: 'Ready for review' })).toBeVisible();
-    const download = page.waitForEvent('download');
-    await editor.getByText('SVG', { exact: true }).click();
-    expect((await download).suggestedFilename()).toBe('artboard.svg');
-    const png = page.waitForEvent('download');
-    await editor.getByText('PNG', { exact: true }).click();
-    expect((await png).suggestedFilename()).toBe('artboard.png');
-  });
-}
+test('design supports adding and labeling a layer', async ({ page }) => {
+  const editor = await open(page, 'design');
+  await editor
+    .locator('g[data-layer]')
+    .first()
+    .click({ position: { x: 30, y: 30 } });
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await editor.getByTitle('Add Note').click();
+  await editor.getByLabel('Label').fill('Ready for review');
+  await persist(page);
+  await expect(editor.locator('svg text').filter({ hasText: 'Ready for review' })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await editor.getByText('SVG', { exact: true }).click();
+  expect((await download).suggestedFilename()).toBe('artboard.svg');
+  const png = page.waitForEvent('download');
+  await editor.getByText('PNG', { exact: true }).click();
+  expect((await png).suggestedFilename()).toBe('artboard.png');
+});
 
 test('the design system persists token changes', async ({ page }) => {
   const editor = await open(page, 'design-system');

@@ -9,7 +9,7 @@ const isBinary = (value: string) => /^data:[^,]*;base64,/i.test(value);
 async function readData(file: File) {
   if (
     file.type.startsWith('text/') ||
-    /\.(?:md|json|css|[jt]sx?|csv|ya?ml|xml|html|mjs|tsv)$/i.test(file.name)
+    /\.(?:md|json|excalidraw|css|[jt]sx?|csv|ya?ml|xml|html|mjs|tsv)$/i.test(file.name)
   ) {
     const bytes = await file.arrayBuffer();
     try {

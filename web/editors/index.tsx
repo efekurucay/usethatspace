@@ -12,7 +12,7 @@ const views = {
   sheets: lazy(() => import('./Tables.js').then((m) => ({ default: m.Sheets }))),
   data: lazy(() => import('./DataView.js')),
   design: lazy(() => import('./Visual.js').then((m) => ({ default: m.Canvas }))),
-  whiteboard: lazy(() => import('./Visual.js').then((m) => ({ default: m.Canvas }))),
+  whiteboard: lazy(() => import('./Whiteboard.js')),
   'design-system': lazy(() => import('./Visual.js').then((m) => ({ default: m.DesignSystem }))),
 } satisfies Record<Exclude<Kind, 'html'>, unknown>;
 
