@@ -12,3 +12,21 @@
 | wiki/_templates/ | Authoring conventions |
 
 The production build compiles server modules into dist/ and browser assets into dist/web/. User data belongs outside the static root. The server does not serve the working directory.
+
+## Request flow
+
+```mermaid
+flowchart TD
+    A[Agent] -->|MCP| B[HTTP server]
+    S[Stdio client] --> T[Stdio adapter] -->|MCP| B
+    H[Owner browser] -->|Session| B
+    V[Reader] -->|Share token| B
+    B -->|Agent tools| M[Tool handlers]
+    B -->|Owner or pinned revision| D[Store]
+    M --> D
+    D --> Q[(SQLite)]
+    H -->|Selected files| I[Opaque HTML frame]
+    V -->|Released files| I
+```
+
+[server.ts](../../src/server.ts) starts the application. [http.ts](../../src/http.ts) separates the owner API, MCP transport, reader exchange and compiled UI. [model.ts](../../src/model.ts) defines the shared contract. [validate.ts](../../src/validate.ts) checks request shapes and the merged file map. [store.ts](../../src/store.ts) owns writes. [tools.ts](../../src/tools.ts) and [sheet.ts](../../src/sheet.ts) define the agent surface. [grid.ts](../../src/grid.ts) keeps CSV parsing consistent across the API and browser. [main.tsx](../../web/main.tsx) selects a private or public workspace route. [Preview.tsx](../../web/Preview.tsx) sends a one-shot bundle into [frame.ts](../../src/frame.ts).

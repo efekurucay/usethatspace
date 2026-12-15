@@ -1,0 +1,38 @@
+# Browser workspace
+
+## Contract
+
+One owner manages a library of private artifacts. An agent can continue an artifact by its stable ID. Visitors see the revision selected for their link.
+
+| Route        | Actor and result                                                                           | Implementation                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `/`          | The owner signs in and browses metadata.                                                   | [Owner and Gate](../../web/main.tsx), [Library](../../web/Library.tsx)                           |
+| `/a/{id}`    | The owner inspects, edits, duplicates or exports a bundle. Signing in keeps the target ID. | [Studio and Workspace](../../web/Studio.tsx), [Source](../../web/Source.tsx)                     |
+| `/s#{token}` | A visitor opens a read-only revision, with a password prompt if configured.                | [Public](../../web/main.tsx), [Viewer](../../web/Studio.tsx), [HTTP handlers](../../src/http.ts) |
+
+### Find and create
+
+Search with **Cmd/Ctrl K**. The library fetches metadata in batches of 200 and applies the selected space, type and sort order. Recent means edited within seven days. Archive is a separate scope. The illustrations describe the format and never execute user content. A space is the name on an artifact. Type a new space in the creation form or change it in **Details**. The rail lists spaces represented by active artifacts.
+
+**New artifact** creates a private revision from a [template](../../web/editors/templates.ts). **Import ZIP** creates an independent artifact from a Use That Space export. **Source** shows the entry file and other files in the bundle. Uploaded text files remain editable. Other uploads are encoded as data URLs, which count toward the 10 MiB storage limit. Use **Details** to add a short purpose, source references and copy the ID for a trusted agent.
+
+### Coordinate edits
+
+The browser keeps a saved base and an in-memory draft. **Save** or **Cmd/Ctrl S** submits metadata and changed file contents. Deletions use `null`. The [workspace](../../web/Studio.tsx) checks the revision number every five seconds in a visible tab and on return to that tab. Checks pause during requests, share review, history preview or conflict resolution. A clean draft can follow an agent update. An unsaved draft stays open if the server advances.
+
+[Comments](../../web/Panels.tsx) are independent of file edits. Questions identify an agent by name. Use `default` for the key created by the setup command. [Agent tools](../../src/tools.ts) expose unresolved, addressed questions through `artifact_inbox` for active artifacts. The panel refreshes the thread list every 15 seconds while visible. An open question does not authorize execution. Its agent label routes questions within the same trust domain.
+
+### Review and share
+
+Open **History** to inspect a saved revision. Restoring requires confirmation and appends a revision. **Share** opens a review dialog with the precise revision and a list of included paths. **Create link** grants read access to all files at that revision. Optional password and local expiration settings apply to this link. The raw link is displayed once. Copy it before leaving. Updating an existing link to the current revision or revoking it requires a second click.
+
+## Invariants and failures
+
+- The server verifies an owner session for private routes. Credentials for the MCP endpoint are separate. The browser stores its grid/list preference locally. It does not persist a draft. Text uploads must be UTF-8. Source preserves any leading byte order mark and rejects invalid text. Save before closing. If authorization expires, use another tab to sign in again.
+- Every patch and restore supplies the base revision. On conflict, save an independent copy or explicitly discard the draft and reload. The client never automatically retries the rejected edit.
+- A share URL carries a secret in the fragment. The viewer sends it to the same-origin view endpoint in a POST body. Private comments and workspace metadata stay outside the viewer. Files can still contain sensitive information. Anyone with access can copy the full bundle. Revocation blocks later reads and cannot remove copies already delivered.
+- Archive, restoration and private edits do not republish or revoke a shared revision. Review every link separately.
+
+## Verification
+
+Run `npm run build` and `npm run e2e` with a Playwright browser. [Workspace tests](../../e2e/workspace.spec.ts) exercise document creation, comments, history, link pinning, revocation, HTML preview and phone-sized readers. [Handoff tests](../../e2e/handoff.spec.ts) run an isolated in-memory workspace on loopback port 18789. They verify direct sign-in at an artifact URL, agent refresh, conflict recovery, file upload and ZIP round trips. For manual conflict testing, open the same artifact in two sessions. Change the source in one and save a different edit in the other. The first draft must remain intact and offer to save a copy.

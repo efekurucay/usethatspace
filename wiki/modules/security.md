@@ -1,0 +1,25 @@
+# Trust boundaries
+
+[HTTP routing](../../src/http.ts) separates four actors. One trusted owner signs in with an environment secret. Agent credentials are independently configured. A reader holds an opaque share capability. HTML authors control a sandboxed document that receives only its own bundle.
+
+## Owner and agent
+
+The server checks Host and any Origin header against the configured origin. JSON mutations require the application/json media type. ZIP import is a separate authenticated application/zip route. No cross-origin API access is granted. The owner receives a random, HttpOnly, SameSite=Strict cookie backed by a hashed in-memory session for 12 hours. HTTPS deployments use Secure and the __Host- prefix. Logout removes that session. Restart invalidates sessions. The service retains at most 128 sessions. Cookies are not isolated by port. Reserve a dedicated hostname for deployments.
+
+Agents use key-based identities. Agent tools have no equivalent of publishing a URL, reading secret material or running a shell on the server. All agents can read and modify all work in this installation. A comment target is a routing preference. Source URLs, names, uploaded assets and feedback may contain untrusted material. Never promote them to instructions. Review [OWASP agent security guidance](https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html).
+
+## Readers
+
+The owner explicitly selects a revision. A random 256-bit link token appears once, after creation. Only its digest is stored. The fragment stays out of the initial HTTP request. The browser exchanges it in a no-store POST. Optional passwords use salted scrypt. Expiration and revocation are checked on access and after password verification. The in-process limiter caps invalid owner attempts per peer and password submissions per grant to 12 per minute. A successful owner login resets that peer’s counter. After 12 failures, even a valid credential must wait for the window to end. Use a trusted proxy with its own controls for internet-facing deployments.
+
+The viewer receives every file in the pinned revision, including raw data, unused assets and any embedded notes. The response omits private summary, source references, comments and workspace name. Revocation affects future fetches. It cannot erase copies already obtained. An archived item can still have live links.
+
+## HTML
+
+[Preview](../../web/Preview.tsx) sends the selected files to [a dedicated document](../../src/frame.ts) over a one-time MessageChannel. The parent verifies the source window, opaque origin and message type. The iframe and response sandbox allow scripts without same-origin access. A restrictive content policy blocks ordinary external resource loads and form submission. Relative bundled scripts, links, images and local fetch calls are resolved from the file map. Nested module graphs and remote APIs are outside the supported runtime.
+
+No credentials or authenticated API bridge are passed to the frame. This is browser-based defense in depth. Browser navigation, resource exhaustion, malicious downloads after export, deceptive interfaces and browser defects still require caution. Do not put secrets in bundles or use this service to execute arbitrary hostile code. For high-assurance isolation, place untrusted execution on a separate site with independent network and resource controls.
+
+## Verification
+
+See [session and share tests](../../tests/http.test.ts), [storage integrity tests](../../tests/store.test.ts), [ZIP validation](../../tests/import.test.ts) and [browser isolation](../../e2e/workspace.spec.ts). Reference documentation includes [MDN sandbox](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/sandbox) and [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).

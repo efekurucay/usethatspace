@@ -1,0 +1,9 @@
+*
+!package*.json
+!tsconfig*.json
+!web
+!web/**
+!src
+!src/**
+!LICENSE
+!NOTICE

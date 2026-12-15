@@ -1,0 +1,209 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { File, FilePlus2, Trash2, Upload } from 'lucide-react';
+import type { Artifact } from '../src/model.js';
+import { Modal, Notice, reason } from './ui.js';
+
+const isBinary = (value: string) => /^data:[^,]*;base64,/i.test(value);
+
+async function readData(file: File) {
+  if (file.type.startsWith('text/') || /\.(?:md|json|css|js|csv|ya?ml|xml|html|mjs|tsv)$/i.test(file.name)) {
+    const bytes = await file.arrayBuffer();
+    try {
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+      throw new Error(file.name + ' must be UTF-8 text. Convert it before uploading.');
+    }
+  }
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Unable to read ' + file.name));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function Source({
+  artifact,
+  onChange,
+  readOnly,
+}: {
+  artifact: Artifact;
+  onChange: (patch: Partial<Artifact>) => void;
+  readOnly: boolean;
+}) {
+  const [selected, setSelected] = useState(artifact.entry);
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const pending = useRef(false);
+  useEffect(
+    () => () => {
+      pending.current = false;
+    },
+    [artifact.files],
+  );
+  const { files, entry } = artifact;
+  const current = Object.hasOwn(files, selected) ? selected : entry;
+  const value = files[current];
+  const binary = isBinary(value);
+
+  function add(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const name = String(new FormData(e.currentTarget).get('name')).trim();
+    if (!name || Object.hasOwn(files, name)) {
+      setError('Choose a unique file path.');
+      return;
+    }
+    setError('');
+    setSelected(name);
+    setAdding(false);
+    onChange({ files: { ...files, [name]: '' } });
+  }
+
+  function remove() {
+    if (current === entry || !window.confirm('Remove ' + current + ' from the draft?')) return;
+    const next = { ...files };
+    delete next[current];
+    onChange({ files: next });
+    setSelected(entry);
+  }
+
+  async function upload(chosen: File[]) {
+    if (!chosen.length) return;
+    setBusy(true);
+    setError('');
+    pending.current = true;
+    try {
+      if (chosen.length + Object.keys(files).length > 100)
+        throw new Error('Up to 100 files can be stored in one artifact.');
+      if (chosen.reduce((size, f) => size + f.size, 0) > 10 * 1024 * 1024)
+        throw new Error('These files exceed 10 MiB.');
+      const next = { ...files };
+      for (const file of chosen) {
+        if (Object.hasOwn(next, file.name))
+          throw new Error(file.name + ' already exists. Rename it before uploading.');
+        next[file.name] = await readData(file);
+      }
+      if (!pending.current) throw new Error('The files changed during upload. Please select them again.');
+      onChange({ files: next });
+      setSelected(chosen[0].name);
+    } catch (e) {
+      setError(reason(e));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="source" aria-label="Artifact source">
+      <aside className="file-rail">
+        <div className="file-head">
+          <strong>Files</strong>
+          <span>{Object.keys(files).length}</span>
+          {!readOnly && (
+            <>
+              <button
+                className="icon"
+                aria-label="New file"
+                title="New file"
+                disabled={busy}
+                onClick={() => setAdding(true)}
+              >
+                <FilePlus2 size={16} />
+              </button>
+              <button
+                className="icon"
+                aria-label="Upload files"
+                title="Upload files"
+                disabled={busy}
+                onClick={() => input.current?.click()}
+              >
+                <Upload size={16} />
+              </button>
+              <input
+                type="file"
+                multiple
+                hidden
+                ref={input}
+                onChange={(e) => {
+                  void upload(Array.from(e.target.files || []));
+                  e.target.value = '';
+                }}
+              />
+            </>
+          )}
+        </div>
+        <div className="file-list">
+          {Object.keys(files)
+            .sort()
+            .map((name) => (
+              <button
+                key={name}
+                className="side-link"
+                title={name}
+                aria-current={name === current ? 'true' : undefined}
+                onClick={() => setSelected(name)}
+              >
+                <File size={15} />
+                <span>{name}</span>
+                {name === entry && <small>Entry</small>}
+              </button>
+            ))}
+        </div>
+      </aside>
+      <div className="source-main">
+        <div className="file-head">
+          <strong title={current}>{current}</strong>
+          {!readOnly && current !== entry && (
+            <>
+              <button className="btn small" disabled={busy} onClick={() => onChange({ entry: current })}>
+                Set as entry
+              </button>
+              <button className="icon danger" disabled={busy} aria-label="Remove file" onClick={remove}>
+                <Trash2 size={16} />
+              </button>
+            </>
+          )}
+        </div>
+        {!adding && <Notice message={error} onClose={() => setError('')} />}
+        {binary ? (
+          <div className="binary">
+            {/^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(value) && <img src={value} alt={current} />}
+            <span>Binary asset · {Math.ceil(value.length / 1024)} KiB encoded</span>
+          </div>
+        ) : (
+          <textarea
+            key={current}
+            aria-label="File content"
+            readOnly={readOnly || busy}
+            value={value}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            onChange={(e) => onChange({ files: { ...files, [current]: e.target.value } })}
+          />
+        )}
+      </div>
+      {adding && (
+        <Modal
+          title="New file"
+          onClose={() => {
+            setAdding(false);
+            setError('');
+          }}
+        >
+          <form className="form-stack" onSubmit={add}>
+            <label className="field">
+              Relative path
+              <input data-focus name="name" required maxLength={240} placeholder="assets/styles.css" />
+            </label>
+            <Notice message={error} />
+            <button className="btn primary">Add file</button>
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}

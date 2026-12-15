@@ -15,3 +15,17 @@ Use That Space is a self-hosted library of editable work shared by a person and 
 - [Research and capability map](research.md)
 - [Delivery plan and verification gates](roadmap.md)
 - [ADR-001 Single owner, self-hosted workspace](decisions/ADR-001-workspace.md)
+
+## Module contracts
+
+| Module | Read when working on |
+| --- | --- |
+| [Browser workspace](modules/workspace.md) | Navigation, stale drafts, templates, history and sharing |
+| [Editors](modules/editors.md) | Formats, syntax, rendering limits and interaction |
+| [Agents](modules/agents.md) | MCP, stdio, agent identity, handoff and inbox |
+| [Sheet tools](modules/sheet-tools.md) | Cell-level reads and guarded range updates |
+| [Storage](modules/storage.md) | SQLite, FTS, immutable revisions, comments and grants |
+| [Portable bundles](modules/portability.md) | ZIP contract, binary assets and safe re-import |
+| [Security](modules/security.md) | Roles, credentials, sandbox and sharing limits |
+| [Hosting](modules/hosting.md) | Configuration, TLS, health checks and Compose |
+| [Backup](modules/backup.md) | Database snapshots, rollback and revoked links |
