@@ -87,31 +87,38 @@ test('sandbox renders bundled JS, CSS and data without a privileged parent bridg
   await expect(heading).toHaveText('After edit');
 });
 
-test('each template renders for owners and readers on a phone', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page);
-  for (const kind of kinds) {
-    const response = await page.request.post('/api/artifacts', {
-      data: { ...templates[kind], kind, space: 'Samples', summary: '', sources: [] },
-    });
-    const { id } = await response.json();
-    const share = await page.request.post('/api/artifacts/' + id + '/shares', { data: { rev: 1 } });
-    const { token } = await share.json();
-    for (const target of ['/a/' + id, '/s#' + token]) {
-      await page.goto(target);
-      await expect(page.locator('.canvas')).toBeVisible();
-      if (kind === 'html') {
-        const frame = page.frameLocator('iframe');
-        await frame.getByRole('button').click();
-        await expect(frame.locator('#note')).toHaveText('What do you want to explore?');
-      } else {
-        await expect(page.locator('.uts-editor')).toBeVisible();
-        await expect(page.locator('.uts-invalid')).toHaveCount(0);
+test.describe('Mobile library', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 }, isMobile: true });
+  test('each template renders for owners and readers on a phone', async ({ page }) => {
+    await signIn(page);
+    for (const kind of kinds) {
+      const response = await page.request.post('/api/artifacts', {
+        data: { ...templates[kind], kind, space: 'Samples', summary: '', sources: [] },
+      });
+      const { id } = await response.json();
+      const share = await page.request.post('/api/artifacts/' + id + '/shares', { data: { rev: 1 } });
+      const { token } = await share.json();
+      for (const target of ['/a/' + id, '/s#' + token]) {
+        await page.goto(target);
+        await expect(page.locator('.canvas')).toBeVisible();
+        if (kind === 'html') {
+          const frame = page.frameLocator('iframe');
+          await page.evaluate(() => document.fonts.ready);
+          const prompt = frame.getByRole('button', { name: /Next prompt/ });
+          await expect(prompt).toBeInViewport();
+          await prompt.tap();
+          await expect(frame.locator('#note')).toHaveText('What do you want to explore?');
+        } else {
+          await expect(page.locator('.uts-editor')).toBeVisible();
+          await expect(page.locator('.uts-invalid')).toHaveCount(0);
+        }
+        await expect(page.getByRole('alert')).toHaveCount(0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), kind).toBeLessThanOrEqual(
+          390,
+        );
       }
-      await expect(page.getByRole('alert')).toHaveCount(0);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth), kind).toBeLessThanOrEqual(390);
     }
-  }
+  });
 });
 
 test('source uploads preserve UTF-8 signatures and reject undecodable text', async ({ page }) => {
@@ -134,4 +141,42 @@ test('source uploads preserve UTF-8 signatures and reject undecodable text', asy
   const saved = await (await page.request.get('/api/artifacts/' + id)).json();
   expect(saved.files['cities.csv']).toBe(content);
   expect(saved.files['invalid.csv']).toBeUndefined();
+});
+
+test('a question stays on its selected source lines after another edit', async ({ page }) => {
+  await signIn(page);
+  const res = await page.request.post('/api/artifacts', {
+    data: {
+      ...templates.docs,
+      kind: 'docs',
+      space: 'Notes',
+      summary: '',
+      sources: [],
+      entry: 'test.md',
+      files: { 'test.md': 'one\r\ntwo\r\nthree\r\nfour' },
+    },
+  });
+  const { id } = await res.json();
+  await page.goto('/a/' + id);
+  await button(page, 'Source').click();
+  const field = page.getByLabel('File content');
+  await field.press('Control+Home');
+  await field.press('ArrowDown');
+  await field.press('Shift+ArrowDown');
+  await field.press('Shift+ArrowDown');
+  await expect(button(page, 'Comment on selection')).toBeVisible();
+  await button(page, 'Comment on selection').click();
+  await expect(page.getByLabel('Comment location')).toHaveValue('test.md#L2-L3');
+  const changed = await page.request.patch('/api/artifacts/' + id, {
+    data: { baseRev: 1, files: { 'test.md': 'Updated' } },
+  });
+  expect(changed.ok()).toBe(true);
+  await button(page, 'Ask an agent').click();
+  await page.getByLabel('Agent name').fill('default');
+  await page.getByLabel('Comment text').fill('Please verify the selection.');
+  await button(page, 'Send question').click();
+  await expect(page.getByText('Please verify the selection.')).toBeVisible();
+  await expect(page.getByLabel('Comment location')).toHaveValue('');
+  const notes = await (await page.request.get('/api/artifacts/' + id + '/comments')).json();
+  expect(notes[0]).toMatchObject({ anchor: 'test.md#L2-L3', rev: 1, agent: 'default' });
 });

@@ -971,6 +971,51 @@ button:focus:not(:focus-visible) {
   font-family: var(--mono);
   margin-top: 4px;
 }
+.checkpoint {
+  color: var(--accent);
+  font-weight: 550;
+}
+.comparison-field {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.comparison-field > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+.comparison-field pre {
+  font: 12px/1.55 var(--mono);
+  white-space: pre-wrap;
+  margin: 0;
+  background: #fff1ed;
+  color: #863c28;
+  padding: 10px;
+  border-radius: 8px;
+}
+.comparison-field pre + pre {
+  background: #eaf8f3;
+  color: #185e49;
+}
+.comparison-field b {
+  display: block;
+  margin-bottom: 5px;
+  font-family: 'Geist Variable', system-ui, sans-serif;
+}
+.field select {
+  min-width: 0;
+  width: 100%;
+  padding: 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: white;
+}
+@media (max-width: 550px) {
+  .comparison-field > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .form-stack.compose {
   gap: 9px;
 }

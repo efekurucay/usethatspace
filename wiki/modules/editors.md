@@ -42,7 +42,11 @@ flowchart LR
 
 The [data reader](../../web/editors/data.ts) limits interactive data files to two million UTF-16 code units and record-array dashboards to 250,000 cells. YAML aliases, XML document types and custom entity declarations are disabled. The tree limits display depth to 32 and expands large collections in batches.
 
-[calculator](../../web/editors/formula.ts) accepts formulas beginning with `=`. Use same-tab cell references, parentheses, `+`, `-`, `*`, `/`, or a rectangular range passed to `SUM`, `MIN`, `MAX`, `AVERAGE` or `COUNT`. Examples include `=B2*C2` and `=SUM(D2:D5)`. The parser never executes arbitrary code. A cycle, unknown reference, invalid formula, division by zero or limit violation becomes a cell error. Limits are 512 characters per formula, 64 nested cell references and a 10,000-cell range evaluation budget per result.
+[calculator](../../web/editors/formula.ts) accepts formulas beginning with `=`. Use cell references, parentheses, `+`, `-`, `*`, `/`, or a rectangular range passed to `SUM`, `MIN`, `MAX`, `AVERAGE` or `COUNT`. Examples include `=B2*C2` and `=SUM(D2:D5)`.
+
+To reference a UTF-8 CSV or TSV tab in the same artifact, quote its exact case-sensitive path including the extension. Use `='Sales 2026.csv'!B2` for one cell and `=SUM('Sales 2026.csv'!B2:B4)` for a range. Double an apostrophe inside the path, as in `='Q1/İpek''s.tsv'!A1`. Unqualified references resolve inside the tab containing the formula. Update references by hand when renaming files.
+
+The parser reads referenced tabs on demand from the displayed revision or draft. It cannot fetch URLs or execute arbitrary code. Missing, invalid and binary tabs return `#REF!`. Cycles across tabs return `#CYCLE!`. Formula limits are 512 characters, 64 nested formulas, 128 nested operands, 4,096 characters per text result and 10,000 cell reads per result. Exceeding a limit returns `#LIMIT!`.
 
 The data viewer escapes formula-like values in converted CSV downloads. Source files and the original ZIP retain the author's formulas. Check any untrusted file before opening it in external spreadsheet software.
 

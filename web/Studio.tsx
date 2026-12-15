@@ -156,6 +156,7 @@ function Workspace({
   const [draft, setDraft] = useState(initial);
   const [snapshot, setSnapshot] = useState<Artifact>();
   const [history, setHistory] = useState<Revision[]>([]);
+  const [selection, setSelection] = useState<{ anchor: string; rev: number }>();
   const [panel, setPanel] = useState<Panel>();
   const [source, setSource] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -231,6 +232,7 @@ function Workspace({
     if (!disabled) setDraft((d) => ({ ...d, ...patch }));
   }
   function toggle(next?: Panel) {
+    setSelection(undefined);
     setSnapshot(undefined);
     setPanel(next === panel ? undefined : next);
   }
@@ -443,7 +445,19 @@ function Workspace({
       <div className="studio-body">
         <div className="canvas" inert={busy}>
           {source ? (
-            <Source artifact={current} onChange={change} readOnly={disabled} />
+            <Source
+              artifact={current}
+              onChange={change}
+              readOnly={disabled}
+              onComment={
+                dirty || panel === 'Comments' || disabled
+                  ? undefined
+                  : (anchor) => {
+                      setSelection({ anchor, rev: base.rev });
+                      setPanel('Comments');
+                    }
+              }
+            />
           ) : (
             <Surface a={current} readOnly={!!snapshot} onChange={(files) => change({ files })} />
           )}
@@ -457,12 +471,19 @@ function Workspace({
               </button>
             </div>
             {panel === 'Details' && <InfoPanel artifact={current} change={change} readOnly={disabled} />}
-            {panel === 'Comments' && <Comments id={base.id} />}
+            {panel === 'Comments' && (
+              <Comments id={base.id} selection={selection} clearSelection={() => setSelection(undefined)} />
+            )}
             {panel === 'History' && (
               <History
                 history={history}
-                current={base.rev}
-                active={current.rev}
+                current={base}
+                active={current}
+                onCheckpoint={(updated) =>
+                  setHistory((entries) =>
+                    entries.map((entry) => (entry.rev === updated.rev ? updated : entry)),
+                  )
+                }
                 disabled={busy || dirty}
                 choose={pickRevision}
                 restore={restore}

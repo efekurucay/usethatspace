@@ -99,6 +99,27 @@ test('sheet edits recalculate and preserve additional tabs', async ({ page }) =>
   await expect(editor.getByLabel('A1', { exact: true })).toHaveValue('Another tab');
 });
 
+test('cross-tab totals recalculate after editing a linked CSV and survive reload', async ({ page }) => {
+  const editor = await open(page, 'sheets', {
+    'Budget.csv': "='Sales 2026.csv'!B2,=SUM('Sales 2026.csv'!B2:B4)",
+    'Sales 2026.csv': "Region,Units\nNorth,2\nSouth,=B2+1\nWest,='Orders.tsv'!B1",
+    'Orders.tsv': '2\t=A1*2',
+  });
+  const first = editor.getByLabel('A1', { exact: true });
+  const total = editor.getByLabel('B1', { exact: true });
+  await expect(first).toHaveValue('2');
+  await expect(total).toHaveValue('9');
+  await editor.getByRole('button', { name: 'Sales 2026', exact: true }).click();
+  await editor.getByLabel('B2', { exact: true }).fill('5');
+  await editor.getByRole('button', { name: 'Budget', exact: true }).click();
+  await expect(first).toHaveValue('5');
+  await expect(total).toHaveValue('15');
+  await persist(page);
+  await expect(total).toHaveValue('15');
+  await total.focus();
+  await expect(editor.getByLabel('Formula')).toHaveValue("=SUM('Sales 2026.csv'!B2:B4)");
+});
+
 test('quoted newlines survive edits in both the sheet and formula bar', async ({ page }) => {
   const editor = await open(page, 'sheets', {
     'Budget.csv': 'Description,Units\r\n"First\r\nSecond",003\r\nLast,009',

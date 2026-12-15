@@ -27,6 +27,13 @@ const schema = `
     changed TEXT NOT NULL,
     PRIMARY KEY (artifactId, rev)
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS checkpoints (
+    artifactId TEXT NOT NULL,
+    rev INTEGER NOT NULL,
+    label TEXT NOT NULL CHECK (length(label) BETWEEN 1 AND 80),
+    PRIMARY KEY (artifactId, rev),
+    FOREIGN KEY (artifactId, rev) REFERENCES revisions(artifactId, rev)
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS artifacts (
     searchId INTEGER PRIMARY KEY,
     id TEXT UNIQUE NOT NULL,
@@ -75,6 +82,17 @@ const schema = `
 `;
 
 type Row = Record<string, SQLOutputValue>;
+
+function asRevision(row: Row): Revision {
+  const { rev, author, updatedAt } = JSON.parse(String(row.info)) as Info;
+  return {
+    rev,
+    author,
+    createdAt: updatedAt,
+    changed: JSON.parse(String(row.changed)),
+    ...(row.label ? { label: String(row.label) } : {}),
+  };
+}
 
 function asShare(row: Row): Share {
   return {
@@ -301,14 +319,37 @@ export class Store implements Library {
     return this.db
       .prepare(
         `
-      SELECT info, changed FROM revisions WHERE artifactId = ? AND rev > ? ORDER BY rev DESC LIMIT ? OFFSET ?
+      SELECT info, changed, label FROM revisions LEFT JOIN checkpoints USING (artifactId, rev)
+      WHERE artifactId = ? AND rev > ? ORDER BY rev DESC LIMIT ? OFFSET ?
     `,
       )
       .all(id, since, ...page(limit, offset))
-      .map((row) => {
-        const { rev, author, updatedAt } = JSON.parse(String(row.info)) as Info;
-        return { rev, author, createdAt: updatedAt, changed: JSON.parse(String(row.changed)) };
-      });
+      .map(asRevision);
+  }
+
+  checkpoint(id: string, rev: number, label: string, expected: string): Revision {
+    return this.write(() => {
+      const current = this.db
+        .prepare(
+          `SELECT info, changed, label FROM revisions
+        LEFT JOIN checkpoints USING (artifactId, rev) WHERE artifactId = ? AND rev = ?`,
+        )
+        .get(id, rev);
+      if (!current) throw new Problem(404, 'Revision not found');
+      if ((current.label ?? '') !== expected)
+        throw new Problem(409, 'Checkpoint changed. Reopen History to review its name.');
+      if (label) {
+        this.db
+          .prepare(
+            `INSERT INTO checkpoints(artifactId, rev, label) VALUES (?, ?, ?)
+          ON CONFLICT(artifactId, rev) DO UPDATE SET label = excluded.label`,
+          )
+          .run(id, rev, label);
+      } else {
+        this.db.prepare('DELETE FROM checkpoints WHERE artifactId = ? AND rev = ?').run(id, rev);
+      }
+      return asRevision({ ...current, label });
+    });
   }
 
   restore(id: string, baseRev: number, rev: number, author: string): Artifact {
@@ -348,9 +389,9 @@ export class Store implements Library {
     }));
   }
 
-  comment(id: string, note: Note, author: string): Comment {
+  comment(id: string, note: Note, author: string, target?: number): Comment {
     return this.write(() => {
-      const { rev } = this.info(id);
+      const { rev } = this.info(id, target);
       if (
         note.parentId !== null &&
         !this.db.prepare('SELECT 1 FROM comments WHERE artifactId = ? AND id = ?').get(id, note.parentId)

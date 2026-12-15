@@ -26,7 +26,9 @@ export function Source({
   artifact,
   onChange,
   readOnly,
+  onComment,
 }: {
+  onComment?: (anchor: string) => void;
   artifact: Artifact;
   onChange: (patch: Partial<Artifact>) => void;
   readOnly: boolean;
@@ -35,6 +37,7 @@ export function Source({
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [range, setRange] = useState<{ file: string; rev: number; start: number; end: number }>();
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
   useEffect(
@@ -156,6 +159,21 @@ export function Source({
       <div className="source-main">
         <div className="file-head">
           <strong title={current}>{current}</strong>
+          {onComment && !binary && range?.file === current && range.rev === artifact.rev && (
+            <button
+              className="btn small"
+              disabled={busy}
+              onClick={() => {
+                const text = value.replace(/\r\n?/g, '\n');
+                const first = 1 + (text.slice(0, range.start).match(/\n/g)?.length ?? 0);
+                const last = first + (text.slice(range.start, range.end - 1).match(/\n/g)?.length ?? 0);
+                const location = current + '#L' + first + (first === last ? '' : '-L' + last);
+                onComment(location.length <= 256 ? location : current + '#L' + first);
+              }}
+            >
+              Comment on selection
+            </button>
+          )}
           {!readOnly && current !== entry && (
             <>
               <button className="btn small" disabled={busy} onClick={() => onChange({ entry: current })}>
@@ -177,6 +195,10 @@ export function Source({
           <textarea
             key={current}
             aria-label="File content"
+            onSelect={(e) => {
+              const { selectionStart: start, selectionEnd: end } = e.currentTarget;
+              setRange(start === end ? undefined : { file: current, rev: artifact.rev, start, end });
+            }}
             readOnly={readOnly || busy}
             value={value}
             spellCheck={false}

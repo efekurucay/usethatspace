@@ -209,6 +209,24 @@ export function application(store: Library, config: Config) {
         const { baseRev, ...patch } = patchSchema.extend({ baseRev: revision }).parse(await body(req));
         return json(store.update(id, baseRev, patch, 'owner'));
       }
+      if (action === 'checkpoints' && method === 'PUT' && item) {
+        const rev = z
+          .string()
+          .regex(/^[1-9]\d*$/)
+          .transform(Number)
+          .pipe(revision)
+          .parse(item);
+        const name = z
+          .string()
+          .trim()
+          .max(80)
+          .regex(/^[^\x00-\x1f\x7f]*$/)
+          .refine((s) => Buffer.from(s).toString() === s);
+        const { label, expected } = z
+          .strictObject({ label: name, expected: name })
+          .parse(await body(req, 4096));
+        return json(store.checkpoint(id, rev, label, expected));
+      }
       if (item && !['shares', 'comments'].includes(action)) throw notFound();
       if (action === 'head' && method === 'GET') return json({ rev: store.head(id) });
       if (action === 'export' && method === 'GET') {
@@ -227,8 +245,10 @@ export function application(store: Library, config: Config) {
       }
       if (action === 'comments') {
         if (!item && method === 'GET') return json(store.comments(id));
-        if (!item && method === 'POST')
-          return json(store.comment(id, noteSchema.parse(await body(req)), 'owner'), 201);
+        if (!item && method === 'POST') {
+          const { rev, ...note } = noteSchema.extend({ rev: revision.optional() }).parse(await body(req));
+          return json(store.comment(id, note, 'owner', rev), 201);
+        }
         if (item && method === 'PATCH')
           return json(
             store.resolve(

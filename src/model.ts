@@ -39,6 +39,7 @@ export type Patch = Partial<Omit<Draft, 'kind' | 'files'>> & {
   favorite?: boolean;
 };
 export interface Revision {
+  label?: string;
   rev: number;
   author: string;
   createdAt: string;
@@ -95,10 +96,11 @@ export interface Library {
   get(id: string, rev?: number): Artifact;
   update(id: string, baseRev: number, patch: Patch, author: string): Artifact;
   history(id: string, since?: number, limit?: number, offset?: number): Revision[];
+  checkpoint(id: string, rev: number, label: string, expected: string): Revision;
   restore(id: string, baseRev: number, rev: number, author: string): Artifact;
   inbox(agent: string, limit?: number, offset?: number): InboxItem[];
   comments(id: string, limit?: number, offset?: number, openOnly?: boolean): Comment[];
-  comment(id: string, note: Note, author: string): Comment;
+  comment(id: string, note: Note, author: string, rev?: number): Comment;
   resolve(id: string, commentId: string, resolved: boolean): Comment;
   shares(id: string): Share[];
   share(

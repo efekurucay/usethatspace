@@ -66,17 +66,15 @@ export function tools(store: Library, agent: string, origin: string) {
     },
     (query) =>
       respond(() =>
-        store
-          .list(query)
-          .map(({ id, rev, space, title, kind, summary, updatedAt }) => ({
-            id,
-            rev,
-            space,
-            title,
-            kind,
-            summary: summary.slice(0, 200),
-            updatedAt,
-          })),
+        store.list(query).map(({ id, rev, space, title, kind, summary, updatedAt }) => ({
+          id,
+          rev,
+          space,
+          title,
+          kind,
+          summary: summary.slice(0, 200),
+          updatedAt,
+        })),
       ),
   );
   server.registerTool(
@@ -168,7 +166,8 @@ export function tools(store: Library, agent: string, origin: string) {
   server.registerTool(
     'artifact_history',
     {
-      description: 'List revisions and changed paths newest first, optionally since a revision.',
+      description:
+        'List revisions, checkpoint labels and changed paths newest first, optionally since a revision.',
       inputSchema: { id, since: z.number().int().min(0).default(0), offset },
       annotations: read,
     },
@@ -196,9 +195,9 @@ export function tools(store: Library, agent: string, origin: string) {
     'artifact_comment',
     {
       description: 'Post a note or reply to a question at an optional anchor.',
-      inputSchema: noteSchema.extend({ id }),
+      inputSchema: noteSchema.extend({ id, rev: revision.optional() }),
     },
-    ({ id, ...note }) => respond(() => store.comment(id, note, agent)),
+    ({ id, rev, ...note }) => respond(() => store.comment(id, note, agent, rev)),
   );
   server.registerTool(
     'artifact_resolve',

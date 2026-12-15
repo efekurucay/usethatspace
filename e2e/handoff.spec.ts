@@ -95,3 +95,76 @@ test('a bundled file survives source upload, export and import as a separate art
   expect(imported.rev).toBe(1);
   expect(imported.files).toEqual({ ...item.files, 'style.css': style });
 });
+
+test('history compares metadata and files without rendering oversized or binary changes', async ({
+  page,
+  workspace,
+}) => {
+  const { store, item } = workspace;
+  store.update(
+    item.id,
+    item.rev,
+    {
+      title: 'New title',
+      files: {
+        'notes.md': '# Updated',
+        'photo.png': 'data:image/png;base64,YQ==',
+        'long.txt': 'x'.repeat(330),
+        'huge.txt': 'x'.repeat(65537),
+        'excerpt.txt': Array.from({ length: 14 }, (_, i) => 'Item ' + i).join('\n'),
+      },
+    },
+    'researcher',
+  );
+  await page.clock.fastForward(5100);
+  await expect(page.getByLabel('Artifact title')).toHaveValue('New title');
+  await page.getByRole('button', { name: 'History' }).click();
+  await page.getByRole('button', { name: /Revision 1/ }).click();
+  await page.getByRole('button', { name: 'Compare with current' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Release notes');
+  await expect(dialog).toContainText('New title');
+  const picker = dialog.getByLabel('Changed file', { exact: true });
+  await picker.selectOption('notes.md');
+  await expect(dialog).toContainText('# Release notes');
+  await expect(dialog).toContainText('# Updated');
+  await picker.selectOption('photo.png');
+  await expect(dialog).toContainText('Absent');
+  await expect(dialog).toContainText('Binary asset');
+  await expect(dialog).not.toContainText('YQ==');
+  await picker.selectOption('long.txt');
+  await expect(dialog).toContainText('Long lines');
+  await picker.selectOption('huge.txt');
+  await expect(dialog).toContainText('Large text');
+  await picker.selectOption('excerpt.txt');
+  await expect(dialog).toContainText('6 more lines');
+  await expect(dialog).not.toContainText('Item 8');
+});
+
+test('checkpoint conflicts require a reload and leave artifact revisions untouched', async ({
+  page,
+  workspace,
+}) => {
+  const { store, item } = workspace;
+  await page.getByRole('button', { name: 'History' }).click();
+  await page.getByRole('button', { name: 'Name checkpoint' }).click();
+  const label = page.getByLabel('Checkpoint label');
+  const save = page.getByRole('button', { name: 'Save label' });
+  const rename = page.getByRole('button', { name: 'Rename checkpoint' });
+  await label.fill(' Review ');
+  await save.click();
+  await expect(page.locator('.checkpoint')).toHaveText('Review');
+  await rename.click();
+  store.checkpoint(item.id, item.rev, 'Concurrent', 'Review');
+  await label.fill('Approved');
+  await save.click();
+  await page.getByRole('button', { name: 'Reload label' }).click();
+  await expect(label).toHaveValue('Concurrent');
+  await label.fill('Approved');
+  await save.click();
+  await expect(page.locator('.checkpoint')).toHaveText('Approved');
+  await rename.click();
+  await page.getByRole('button', { name: 'Remove label' }).click();
+  await expect(page.getByRole('button', { name: 'Name checkpoint' })).toBeVisible();
+  expect(store.get(item.id).rev).toBe(item.rev);
+});

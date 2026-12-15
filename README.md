@@ -34,8 +34,8 @@ Compose binds the host's loopback address and uses a named volume. **Local Node 
 
 - Pick a template or import an exported ZIP. Name the space when creating your artifact. Search by title, space, summary, source or file path.
 - Edit the visual content or switch to **Source** to manage files. Save with Ctrl/Cmd+S. If another writer saved first, keep a copy of your draft or reload the current state.
-- Use **Details** to write a concise handoff and references. **Comments** can address an agent. The agent must check its inbox to answer.
-- Choose **History** to inspect a snapshot and restore it as a new revision. Archive only removes work from the active library.
+- Use **Details** to write a concise handoff and references. Select saved text in **Source** to comment on specific lines. **Comments** can address an agent. The agent must check its inbox to answer.
+- Choose **History** to name a checkpoint, compare a snapshot with the current revision or restore it as a new revision. Archive only removes work from the active library.
 - Choose **Share** to release a read-only revision. Review every file, including embedded data and notes. A password and expiration are optional. Copy the URL immediately. Update or revoke it in the same panel. Anyone with access can copy the entire bundle.
 - Use **Export ZIP** to keep the source files. Use a [database backup](wiki/modules/backup.md) to preserve the whole workspace.
 
@@ -64,10 +64,10 @@ The [agent guide](wiki/modules/agents.md) covers per-agent keys, stdio clients, 
 | Design and whiteboard | JSON | Shapes, layers, text, SVG and PNG export |
 | Design system | JSON | Color, spacing, typography and CSS variable export |
 | Mind map | Markdown outline | Interactive branch navigation |
-| Spreadsheet | CSV or TSV tabs | Grid, ranges and basic formulas |
+| Spreadsheet | CSV or TSV tabs | Grid, ranges and cross-tab formulas |
 | Data | JSON, YAML, XML, CSV, TSV | Source, validation and structured navigation |
 
-The bundle limit is 100 files and 10 MiB of UTF-8 content including base64 assets. Editors have additional limits. See [format contracts](wiki/modules/editors.md). This release does not provide synchronized collaborative cursors, team roles, Office document fidelity, arbitrary cloud code execution or automatic external data refresh. See the [roadmap](wiki/roadmap.md).
+The bundle limit is 100 files and 10 MiB of UTF-8 content including base64 assets. Editors have additional limits. See [format contracts](wiki/modules/editors.md). This release does not provide synchronized collaborative cursors, team roles, Office document fidelity, arbitrary cloud code execution or automatic external data refresh. See the [capability comparison](wiki/research.md) and [roadmap](wiki/roadmap.md).
 
 ## Development
 

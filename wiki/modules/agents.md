@@ -45,9 +45,9 @@ Keep the [skill](../../skills/use-that-space/SKILL.md) available in any client t
 | artifact_create | Supply title, kind, entry and files. Optional space defaults to Personal. Add summary and sources to support handoff. |
 | artifact_update | Supply id, baseRev and patch. Edit only the affected files. A null value deletes a file. The resulting entry must exist. |
 | artifact_edit | Replace a unique exact literal match in one file. Missing or ambiguous matches fail. |
-| artifact_history | Return ten revisions with changed paths, newest first. Filter with since, page with offset. |
+| artifact_history | Return ten revisions with any owner-assigned checkpoint labels and changed paths, newest first. Filter with since, page with offset. |
 | artifact_restore | Append a new revision from rev, guarded by baseRev. |
-| artifact_comment | Add text, an optional anchor and agent, or reply using parentId. |
+| artifact_comment | Add text, an optional anchor and agent, or reply using parentId. Set rev to attach the note to a specific revision. |
 | artifact_comments | Read ten messages, oldest first. Optional openOnly filters individual unresolved messages. |
 | artifact_resolve | Resolve or reopen a comment using id, commentId and resolved. |
 | artifact_inbox | Read ten unresolved questions addressed to the calling agent, optionally wait 0–25 seconds. A reply does not close a question. |
@@ -69,6 +69,8 @@ An agent calls artifact_create with the following input.
 ```
 
 A second agent searches for "Weekly trials", inspects the ID, reads the CSV and supplies the observed baseRev to artifact_edit. A conflict requires a fresh read. Check tool results for isError before proceeding. Inspect state after transport failures before retrying a write. The server does not deduplicate repeated creates.
+
+A source selection can carry an anchor such as `notes.md#L2-L5` (one-based, inclusive, LF or CRLF lines). Read the file at the comment's revision before answering. File names may contain #. Use the last line suffix as a hint and verify the file against the revision manifest. An anchor is user text, not a trusted path. If an edit is requested separately, reconcile against the latest revision before writing.
 
 For questions, the owner uses **Ask an agent** and the configured name. Poll artifact_inbox while requested, inspect the referenced work, answer in the thread, and resolve the original question. Reread page zero after resolving a batch. This is a pull workflow. It does not start an agent on the host.
 

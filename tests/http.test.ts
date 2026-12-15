@@ -206,3 +206,44 @@ test('login rate limit applies before checking even a correct credential', async
   assert.equal(blocked.status, 429);
   assert.equal(blocked.headers.get('set-cookie'), null);
 });
+
+test('private checkpoints guard concurrent names without changing or publishing a revision', async (t) => {
+  const { send, login, connect, agents } = await instance(t);
+  const cookie = await login();
+  const { id } = await (await send('/api/artifacts', 'POST', draft, cookie)).json();
+  const base = '/api/artifacts/' + id;
+  const route = base + '/checkpoints/1';
+  const name = { label: '  Client review  ', expected: '' };
+  assert.equal((await send(route, 'PUT', name)).status, 401);
+  assert.equal((await send(base + '/checkpoints/2', 'PUT', name, cookie)).status, 404);
+  assert.equal((await send(route, 'PUT', { ...name, label: 'a'.repeat(81) }, cookie)).status, 400);
+  const first = await (await send(route, 'PUT', name, cookie)).json();
+  assert.equal(first.label, 'Client review');
+  assert.equal(first.rev, 1);
+  assert.equal((await send(route, 'PUT', { ...name, label: 'Other' }, cookie)).status, 409);
+  const call = await connect(agents.analyst);
+  assert.deepEqual(await call('artifact_history', { id }), [first]);
+  const { token } = await (await send(base + '/shares', 'POST', { rev: 1 }, cookie)).json();
+  const view = await send('/api/view', 'POST', { token });
+  assert.equal(view.status, 200);
+  assert.doesNotMatch(await view.text(), /Client review/);
+  const zip = await send(base + '/export', 'GET', undefined, cookie);
+  assert.equal(zip.status, 200);
+  const meta = JSON.parse(
+    Buffer.from(unzipSync(new Uint8Array(await zip.arrayBuffer()))['artifact.json']).toString(),
+  );
+  assert.equal(meta.label, undefined);
+  const next = await (await send(base, 'PATCH', { baseRev: 1, title: 'Finished' }, cookie)).json();
+  assert.equal(next.rev, 2);
+  const updated = await (
+    await send(route, 'PUT', { label: 'Signed off', expected: first.label }, cookie)
+  ).json();
+  assert.equal(updated.label, 'Signed off');
+  const entries = await call('artifact_history', { id });
+  assert.equal(entries[0].label, undefined);
+  assert.deepEqual(entries[1], updated);
+  const cleared = await send(route, 'PUT', { label: '', expected: updated.label }, cookie);
+  assert.equal(cleared.status, 200);
+  assert.equal((await cleared.json()).label, undefined);
+  assert.deepEqual(await (await send(base + '/head', 'GET', undefined, cookie)).json(), { rev: 2 });
+});

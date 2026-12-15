@@ -10,8 +10,9 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import type { Artifact, Comment, Note, Revision, Share } from '../src/model.js';
-import { Age, Copy, dateText, Notice, reason, request, root } from './ui.js';
+import { Problem, type Artifact, type Comment, type Note, type Revision, type Share } from '../src/model.js';
+import { Age, Copy, dateText, Modal, Notice, reason, request, root } from './ui.js';
+import { Comparison } from './Comparison.js';
 
 export function InfoPanel({
   artifact,
@@ -70,53 +71,179 @@ export function InfoPanel({
   );
 }
 
+function Checkpoint({
+  id,
+  revision,
+  onClose,
+  onCheckpoint,
+}: {
+  id: string;
+  revision: Revision;
+  onClose: () => void;
+  onCheckpoint: (entry: Revision) => void;
+}) {
+  const [label, setLabel] = useState(revision.label ?? '');
+  const [expected, setExpected] = useState(revision.label ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [conflict, setConflict] = useState(false);
+  async function save(value: string) {
+    if (busy || conflict) return;
+    setBusy(true);
+    try {
+      const updated = await request<Revision>(root + '/' + id + '/checkpoints/' + revision.rev, 'PUT', {
+        label: value.trim(),
+        expected,
+      });
+      onCheckpoint(updated);
+      onClose();
+    } catch (e) {
+      if (e instanceof Problem && e.status === 409) {
+        setConflict(true);
+        setError('Another edit changed this label. Reload the saved label before editing again.');
+      } else setError(reason(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function reload() {
+    setBusy(true);
+    try {
+      const entries = await request<Revision[]>(root + '/' + id + '/history');
+      const saved = entries.find((entry) => entry.rev === revision.rev);
+      if (!saved) throw new Error('Revision unavailable.');
+      onCheckpoint(saved);
+      setExpected(saved.label ?? '');
+      setLabel(saved.label ?? '');
+      setConflict(false);
+      setError('');
+    } catch (e) {
+      setError(reason(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={'Checkpoint · r' + revision.rev}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
+      <form
+        className="form-stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (label.trim()) void save(label);
+        }}
+      >
+        <label className="field">
+          Checkpoint label
+          <input
+            data-focus
+            required
+            maxLength={80}
+            value={label}
+            disabled={busy || conflict}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+        </label>
+        <Notice message={error} />
+        {conflict ? (
+          <button type="button" className="btn" disabled={busy} onClick={reload}>
+            Reload label
+          </button>
+        ) : (
+          <div className="row">
+            <button className="btn primary" disabled={busy || !label.trim() || label.trim() === expected}>
+              Save label
+            </button>
+            {expected && (
+              <button className="btn danger" type="button" disabled={busy} onClick={() => save('')}>
+                Remove label
+              </button>
+            )}
+          </div>
+        )}
+      </form>
+    </Modal>
+  );
+}
+
 export function History({
   history,
   current,
   active,
   choose,
   restore,
+  onCheckpoint,
   disabled,
 }: {
   history: Revision[];
-  current: number;
-  active: number;
+  current: Artifact;
+  active: Artifact;
+  onCheckpoint: (entry: Revision) => void;
   choose: (rev: number) => void;
   restore: (rev: number) => void;
   disabled: boolean;
 }) {
+  const [checkpoint, setCheckpoint] = useState<Revision>();
+  const [compare, setCompare] = useState(false);
   return (
     <div className="revision-list">
       {history.map((entry) => (
-        <div key={entry.rev} className={'revision' + (entry.rev === active ? ' selected' : '')}>
+        <div key={entry.rev} className={'revision' + (entry.rev === active.rev ? ' selected' : '')}>
           <button className="revision-select" disabled={disabled} onClick={() => choose(entry.rev)}>
             <strong>
               Revision {entry.rev}
-              {entry.rev === current ? ' · Current' : ''}
+              {entry.rev === current.rev ? ' · Current' : ''}
             </strong>
+            {entry.label && <span className="checkpoint">{entry.label}</span>}
             <span>{dateText(entry.createdAt)}</span>
             <span>By {entry.author}</span>
             {entry.changed.length > 0 && <small>{entry.changed.join(', ')}</small>}
           </button>
-          {entry.rev === active && active !== current && (
-            <button className="btn" disabled={disabled} onClick={() => restore(active)}>
-              <RotateCcw size={15} />
-              Restore revision
+          {entry.rev === active.rev && (
+            <button className="btn small" disabled={disabled} onClick={() => setCheckpoint(entry)}>
+              {entry.label ? 'Rename checkpoint' : 'Name checkpoint'}
             </button>
+          )}
+          {entry.rev === active.rev && active.rev !== current.rev && (
+            <>
+              <button className="btn" disabled={disabled} onClick={() => setCompare(true)}>
+                Compare with current
+              </button>
+              <button className="btn" disabled={disabled} onClick={() => restore(active.rev)}>
+                <RotateCcw size={15} />
+                Restore revision
+              </button>
+            </>
           )}
         </div>
       ))}
       {!history.length && <p>Loading revisions…</p>}
+      {checkpoint && (
+        <Checkpoint
+          id={current.id}
+          revision={checkpoint}
+          onCheckpoint={onCheckpoint}
+          onClose={() => setCheckpoint(undefined)}
+        />
+      )}
+      {compare && <Comparison before={active} after={current} onClose={() => setCompare(false)} />}
     </div>
   );
 }
 
+type SelectionTarget = { anchor: string; rev: number };
 function Composer({
+  selection,
   reply,
   disabled,
   post,
   onCancel,
 }: {
+  selection?: SelectionTarget;
   reply?: Comment;
   disabled: boolean;
   post: (note: Note) => Promise<boolean>;
@@ -152,6 +279,7 @@ function Composer({
           </button>
         </div>
       )}
+      {selection && <small>Selected in revision {selection.rev}</small>}
       {ask && (
         <label className="field">
           Agent name
@@ -164,6 +292,8 @@ function Composer({
       )}
       {!reply && (
         <input
+          key={selection?.anchor}
+          defaultValue={selection?.anchor}
           aria-label="Comment location"
           name="anchor"
           maxLength={256}
@@ -193,7 +323,15 @@ function Composer({
   );
 }
 
-export function Comments({ id }: { id: string }) {
+export function Comments({
+  id,
+  selection,
+  clearSelection,
+}: {
+  id: string;
+  selection?: SelectionTarget;
+  clearSelection: () => void;
+}) {
   const url = root + '/' + id + '/comments';
   const [notes, setNotes] = useState<Comment[]>([]);
   const [reply, setReply] = useState('');
@@ -226,7 +364,10 @@ export function Comments({ id }: { id: string }) {
     setError('');
     try {
       if ('id' in note) await request(url + '/' + note.id, 'PATCH', { resolved: !note.resolved });
-      else await request(url, 'POST', note);
+      else {
+        await request(url, 'POST', { ...note, rev: note.parentId ? undefined : selection?.rev });
+        if (!note.parentId) clearSelection();
+      }
       setEpoch((i) => i + 1);
       setReply('');
       return true;
@@ -248,7 +389,7 @@ export function Comments({ id }: { id: string }) {
   return (
     <>
       <Notice message={error} onClose={() => setError('')} />
-      <Composer disabled={busy} post={send} />
+      <Composer selection={selection} disabled={busy} post={send} />
       {notes
         .filter((n) => !n.parentId)
         .reverse()

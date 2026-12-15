@@ -56,6 +56,53 @@ test('only supported arithmetic and ranges are evaluated, circular references fa
   assert.deepEqual([0, 25, 26, 51, 52, 255].map(columnName), ['A', 'Z', 'AA', 'AZ', 'BA', 'IV']);
 });
 
+test('formulas resolve exact CSV and TSV paths and evaluate each formula in its own tab', () => {
+  const value = calculator(
+    [
+      ["='Sales 2026.csv'!b2", "=sum('Sales 2026.csv'!B2:B4)", "='Sales 2026.csv'!A2"],
+      ["='Q1/İpek''s.tsv'!B1*2", "='sales 2026.csv'!B2", "='Budget.csv'!A1+1"],
+    ],
+    'Budget.csv',
+    {
+      'Sales 2026.csv': "City,Count\nİzmir,4\nAnkara,=B2*2\nBursa,='Q1/İpek''s.tsv'!B1",
+      "Q1/İpek's.tsv": '5\t=A1+1',
+    },
+  );
+  assert.deepEqual([value(0, 0), value(0, 1), value(0, 2)], [4, 18, 'İzmir']);
+  assert.deepEqual([value(1, 0), value(1, 1), value(1, 2)], [12, '#REF!', 5]);
+});
+
+test('cross-tab cycles, invalid sources and excessive ranges fail inside the affected cell', () => {
+  const value = calculator(
+    [
+      ["=SUM('Loop.tsv'!A1:A1)", "='Binary.csv'!A1", "='Broken.csv'!A1", "='Secret.txt'!A1"],
+      ["='Missing.csv'!A1", "='Loop.tsv'A1", "='Large.csv'!A1;alert(1)", "='https://example.org/x.csv'!A1"],
+      ["=SUM('Large.csv'!A1:B5001)", '=2+3', '=' + '-'.repeat(130) + '1', "='Long.tsv'!A1"],
+    ],
+    'Main.csv',
+    {
+      'Loop.tsv': "='Main.csv'!A1",
+      'Binary.csv': 'data:text/csv;base64,MQ==',
+      'Broken.csv': '"unclosed',
+      'Secret.txt': '42',
+      'Large.csv': '1,2\n'.repeat(5001),
+      'Long.tsv': 'x'.repeat(4097),
+    },
+  );
+  assert.deepEqual(
+    [value(0, 0), value(0, 1), value(0, 2), value(0, 3)],
+    ['#CYCLE!', '#REF!', '#REF!', '#REF!'],
+  );
+  assert.deepEqual(
+    [value(1, 0), value(1, 1), value(1, 2), value(1, 3)],
+    ['#REF!', '#FORMULA!', '#FORMULA!', '#REF!'],
+  );
+  assert.deepEqual(
+    [value(2, 0), value(2, 2), value(2, 3), value(2, 1)],
+    ['#LIMIT!', '#LIMIT!', '#LIMIT!', 5],
+  );
+});
+
 test('data readers handle structured formats and reject unsafe expansion', () => {
   assert.deepEqual(readData('stats.yml', 'items:\n  - abc\n  - xyz'), { items: ['abc', 'xyz'] });
   assert.deepEqual(readData('stats.xml', '<stats><item>12</item></stats>'), { stats: { item: '12' } });

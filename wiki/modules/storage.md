@@ -15,9 +15,12 @@ An artifact has a stable UUID, a current revision number and an ordered history.
 | `artifacts` | Maps the artifact UUID to one committed head and a stable search row |
 | `revisions` | Immutable metadata, author, timestamps and the sorted paths added, changed or removed |
 | `files` and `blobs` | Each revision has a complete path map. Exact JSON-encoded text bodies share SHA-256 keys |
+| `checkpoints` | A private owner-assigned label on a committed revision, also visible to agents through history |
 | `catalog` | FTS5 index of current metadata |
-| `comments` | Private notes, targeted questions, parent references and resolution state |
+| `comments` | Private notes on the selected revision or the head at submission, targeted questions, parent references and resolution state |
 | `shares` | Independent grants pinned to a specific artifact and revision |
+
+An owner can PUT `{label, expected}` to `/api/artifacts/{id}/checkpoints/{rev}` to name a revision. An empty label clears the name. Supply the observed name in `expected` or an empty string when absent. Names allow up to 80 UTF-16 units. The [HTTP handler](../../src/http.ts) validates the input. A stale expectation returns 409. Names never move the head, alter file contents, follow a restore or appear in share responses and ZIP exports.
 
 The writer reserves a [SQLite write transaction](https://www.sqlite.org/lang_transaction.html) with `BEGIN IMMEDIATE` before reading the latest head. An update or restore must provide the observed `baseRev`. If it differs, Store returns a conflict (409). Read changed paths and current file content before deciding how to merge. A lock timeout is a database failure, distinct from a stale revision.
 

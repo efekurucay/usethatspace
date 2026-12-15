@@ -2,9 +2,7 @@ import { useMemo, useState, type ClipboardEvent } from 'react';
 import { ChartColumn, ChartLine, ChevronLeft, ChevronRight, Plus, Table2 } from 'lucide-react';
 import { Invalid, parseResult, Toolbar, type ViewProps } from './common.js';
 import { parseGrid, printGrid, tableFor } from './data.js';
-import { calculator, columnName } from './formula.js';
-
-const binary = /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+;base64,/i;
+import { binaryDataUrl, calculator, columnName } from './formula.js';
 
 function visibleLines(value: string) {
   return value.split(/\r\n?|\n/, 5).length;
@@ -67,14 +65,14 @@ export function Sheets({ artifact, onChange, readOnly }: ViewProps) {
   const parsed = useMemo(
     () =>
       parseResult(() => {
-        if (binary.test(content))
+        if (binaryDataUrl.test(content))
           throw Error('Select a plain text CSV or TSV file. This file is Base64 encoded.');
         return parseGrid(content, delimiter);
       }),
     [content, delimiter],
   );
   const rows = parsed.value;
-  const compute = useMemo(() => calculator(rows ?? []), [rows]);
+  const compute = useMemo(() => calculator(rows ?? [], file, artifact.files), [rows, file, artifact.files]);
   const width = rows?.reduce((n, r) => Math.max(n, r.length), 0) ?? 0;
   const [r, c] = active;
   const cell = columnName(c) + (r + 1);
@@ -87,7 +85,7 @@ export function Sheets({ artifact, onChange, readOnly }: ViewProps) {
       return;
     }
     const output = printGrid(next, delimiter);
-    if (binary.test(output)) {
+    if (binaryDataUrl.test(output)) {
       setError('A sheet cannot start with a binary data URL.');
       return;
     }
@@ -164,7 +162,7 @@ export function Sheets({ artifact, onChange, readOnly }: ViewProps) {
             rows={visibleLines(selected)}
             value={selected}
             aria-label="Formula"
-            placeholder="Type text or a formula like =SUM(B2:B5)"
+            placeholder="Type text or a formula like =SUM('Sales.csv'!B2:B5)"
             onChange={(e) => insert(r, c, [[e.target.value]])}
           />
         </label>
@@ -240,7 +238,7 @@ export function Sheets({ artifact, onChange, readOnly }: ViewProps) {
       )}
       <Toolbar>
         {tabs.map((tab) => (
-          <button key={tab} aria-pressed={tab === file} onClick={() => open(tab)}>
+          <button key={tab} title={tab} aria-pressed={tab === file} onClick={() => open(tab)}>
             {tab.replace(/\.(csv|tsv)$/i, '')}
           </button>
         ))}
