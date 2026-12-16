@@ -13,7 +13,7 @@ Use That Space is a local or self-hosted library of editable work shared by a pe
 ## Product and architecture
 
 - [Research and capability map](research.md)
-- [Delivery plan and verification gates](roadmap.md)
+- [Product roadmap](roadmap.md) · [Weekly priorities](roadmap.md#weekly-priorities) · [Feature backlog](roadmap.md#feature-backlog) · [Release checks](roadmap.md#first-release-gates)
 - [ADR-001 Single owner, self-hosted workspace](decisions/ADR-001-workspace.md)
 - [ADR-002 Desktop and server boundaries](decisions/ADR-002-desktop.md)
 - [ADR-003 App permissions and hosted persistence](decisions/ADR-003-app-services.md)
