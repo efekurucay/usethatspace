@@ -13,13 +13,14 @@ import {
   Check,
   ChevronDown,
   Fingerprint,
+  Globe,
   Laptop,
   LoaderCircle,
   Plus,
   Server,
   Trash2,
 } from 'lucide-react';
-import type { DesktopHost } from '../src/desktop.js';
+import type { DesktopHost, PublicationBadge } from '../src/desktop.js';
 import { ServerSetup } from './AgentSetup.js';
 import { Brand, Modal, Notice, reason, request } from './ui.js';
 import './desktop.css';
@@ -27,6 +28,8 @@ import './desktop.css';
 type Config = {
   started: boolean;
   servers: string[];
+  remembered?: string[];
+  publications?: PublicationBadge[];
   dataDir?: string;
   mcp: DesktopHost['mcp'];
 };
@@ -34,6 +37,60 @@ type Config = {
 const DesktopContext = createContext<{ config: Config; update: (next: Config) => void } | null>(null);
 export const useDesktop = () => useContext(DesktopContext);
 const endpoint = '/api/desktop';
+const shortcut = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+
+export function ServerWorkspace() {
+  if (!navigator.userAgent.includes('Electron/')) return null;
+  return (
+    <div className="server-workspace">
+      <div className="side-link workspace-switch" title={location.origin}>
+        <Server size={16} />
+        <span>{location.host}</span>
+      </div>
+      <button
+        type="button"
+        className="side-link server-shortcut"
+        onClick={() => window.open('usethatspace://local/', '_blank', 'noopener')}
+      >
+        <Laptop size={16} />
+        <span>On this device</span>
+        <kbd aria-hidden="true">{shortcut}1</kbd>
+      </button>
+    </div>
+  );
+}
+
+export function Published({
+  id,
+  rev,
+  hosted,
+  dirty = false,
+}: {
+  id: string;
+  rev: number;
+  hosted?: number;
+  dirty?: boolean;
+}) {
+  const desktop = useDesktop();
+  const entries =
+    desktop?.config.publications?.filter(
+      (p) => p.id === id && (!p.expiresAt || Date.parse(p.expiresAt) > Date.now()),
+    ) ?? [];
+  const version = desktop ? Math.max(0, ...entries.map((p) => p.sourceRev)) : hosted;
+  if (!version) return null;
+  const changed = dirty || version !== rev;
+  const hint = desktop
+    ? 'Last checked on this device. Use Check server to verify.\n' +
+      entries.map((p) => p.origin + ' · r' + p.sourceRev).join('\n')
+    : 'Latest revision with an active link';
+  return (
+    <span className={'published-badge' + (changed ? ' draft' : '')} title={hint}>
+      <Globe size={13} aria-hidden="true" />
+      Published r{version}
+      {changed && <span> · Draft</span>}
+    </span>
+  );
+}
 
 export function Desktop({ children, deepLink }: { children: ReactNode; deepLink: boolean }) {
   const [config, setConfig] = useState<Config>();
@@ -175,6 +232,7 @@ export function openServer(origin: string) {
 export function Servers({ adding, close }: { adding: boolean; close: () => void }) {
   const { config, update } = useDesktop()!;
   const [form, setForm] = useState(adding);
+  const [login, setLogin] = useState('');
   const [removing, setRemoving] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -213,20 +271,58 @@ export function Servers({ adding, close }: { adding: boolean; close: () => void 
   }
   const back = () => {
     setError('');
+    setLogin('');
     setRemoving('');
     setForm(false);
   };
   return (
     <Modal
-      title={form ? 'Connect to a server' : 'Workspaces'}
+      title={login ? 'Remember sign-in' : form ? 'Connect to a server' : 'Workspaces'}
       onClose={() => {
         if (!busy) close();
       }}
-      onBack={form && !busy && config.servers.length ? back : undefined}
+      onBack={(login || form) && !busy && config.servers.length ? back : undefined}
     >
       <div className="form-stack">
         <Notice message={error} />
-        {form ? (
+        {login ? (
+          <form
+            className="form-stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const token = String(new FormData(event.currentTarget).get('token')).trim();
+              event.currentTarget.reset();
+              void run(async () => {
+                update(await request<Config>(endpoint + '/sign-in', 'POST', { origin: login, token }));
+                back();
+                await openServer(login);
+                close();
+              });
+            }}
+          >
+            <strong className="setup-heading">{login}</strong>
+            <label className="field">
+              Owner token
+              <input
+                type="password"
+                name="token"
+                required
+                minLength={32}
+                maxLength={256}
+                autoComplete="off"
+                disabled={busy}
+                data-focus
+              />
+            </label>
+            <p className="quiet">
+              Save this server’s token with macOS Keychain protection. Anyone using this Mac account can open
+              the server. Signing out forgets the token.
+            </p>
+            <button className="btn primary" disabled={busy}>
+              Sign in and remember
+            </button>
+          </form>
+        ) : form ? (
           <ServerSetup>
             <form className="form-stack" onSubmit={submit}>
               <label className="field">
@@ -258,10 +354,11 @@ export function Servers({ adding, close }: { adding: boolean; close: () => void 
                   <strong>On this device</strong>
                   <small className="quiet">{config.dataDir || 'Local library'}</small>
                 </div>
+                <kbd>{shortcut}1</kbd>
                 <Check size={16} />
               </div>
             )}
-            {config.servers.map((origin) => (
+            {config.servers.map((origin, index) => (
               <div key={origin} className="server-item">
                 <Server size={18} />
                 {removing === origin ? (
@@ -290,19 +387,53 @@ export function Servers({ adding, close }: { adding: boolean; close: () => void 
                   </div>
                 ) : (
                   <>
-                    <button
-                      className="server-open"
-                      disabled={busy}
-                      onClick={() =>
-                        run(async () => {
-                          await openServer(origin);
-                          close();
-                        })
-                      }
-                    >
-                      {origin}
-                      <ArrowUpRight size={16} />
-                    </button>
+                    <div>
+                      <button
+                        className="server-open"
+                        disabled={busy}
+                        onClick={() =>
+                          run(async () => {
+                            await openServer(origin);
+                            close();
+                          })
+                        }
+                      >
+                        {origin}
+                        <ArrowUpRight size={16} />
+                      </button>
+                      {config.remembered &&
+                        origin.startsWith('https:') &&
+                        (config.remembered.includes(origin) ? (
+                          <button
+                            className="key-option"
+                            disabled={busy}
+                            onClick={() =>
+                              run(async () => {
+                                update(await request<Config>(endpoint + '/sign-in', 'DELETE', { origin }));
+                              })
+                            }
+                          >
+                            Sign-in saved · Forget token
+                          </button>
+                        ) : (
+                          <button
+                            className="key-option"
+                            disabled={busy}
+                            onClick={() => {
+                              setError('');
+                              setLogin(origin);
+                            }}
+                          >
+                            Remember sign-in…
+                          </button>
+                        ))}
+                    </div>
+                    {index < 8 && (
+                      <kbd>
+                        {shortcut}
+                        {index + 2}
+                      </kbd>
+                    )}
                     <button
                       className="icon danger"
                       disabled={busy}
@@ -328,7 +459,7 @@ export function Servers({ adding, close }: { adding: boolean; close: () => void 
               Connect to a server
             </button>
             <small className="quiet">
-              Each server opens in a separate window. Saving an address does not sync your files.
+              Switch windows from the Workspaces menu. Your libraries stay separate.
             </small>
           </>
         )}
@@ -338,7 +469,9 @@ export function Servers({ adding, close }: { adding: boolean; close: () => void 
 }
 
 export function WorkspaceSwitch() {
+  const { config } = useDesktop()!;
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
   return (
     <>
       <button
@@ -351,6 +484,27 @@ export function WorkspaceSwitch() {
         On this device
         <ChevronDown size={15} />
       </button>
+      {config.servers.slice(0, 3).map((origin, index) => (
+        <button
+          key={origin}
+          className="side-link server-shortcut"
+          title={origin}
+          onClick={() => {
+            setError('');
+            void openServer(origin).catch((e) => setError(reason(e)));
+          }}
+        >
+          <Server size={16} />
+          <span>{new URL(origin).host}</span>
+          {index < 8 && (
+            <kbd>
+              {shortcut}
+              {index + 2}
+            </kbd>
+          )}
+        </button>
+      ))}
+      <Notice message={error} onClose={() => setError('')} />
       {open && <Servers adding={false} close={() => setOpen(false)} />}
     </>
   );

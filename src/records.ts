@@ -38,7 +38,7 @@ export function page(limit?: number, offset = 0): [number, number] {
   return [limit ?? -1, offset];
 }
 
-export function catalogQuery(query: Query) {
+export function catalogQuery(query: Query, includeLinks = false) {
   const parsed = querySchema.safeParse(query);
   if (!parsed.success) throw new Problem(400, 'Invalid search query');
   const { q = '', space, kind, archived = false, favorite, limit = 100, offset = 0 } = parsed.data;
@@ -46,8 +46,15 @@ export function catalogQuery(query: Query) {
   const terms = searchText(q).match(/[\p{L}\p{N}]+/gu) ?? [];
   if (q.trim() && !terms.length) return null;
   const expression = terms.map((term) => `"${term}"*`).join(' AND ');
+  // Only the hosted owner's catalog needs the active link revision. Keep MCP searches metadata-only.
+  const info = includeLinks
+    ? `json_patch(r.info, json_object('publishedRev', (
+    SELECT max(s.rev) FROM shares s WHERE s.artifactId = a.id
+      AND (s.expiresAt IS NULL OR julianday(s.expiresAt) > julianday('now'))
+  )))`
+    : 'r.info';
   const sql = `
-      SELECT r.info FROM artifacts a
+      SELECT ${info} AS info FROM artifacts a
       JOIN revisions r ON (r.artifactId, r.rev) = (a.id, a.head)
       ${expression ? 'JOIN catalog ON catalog.rowid = a.searchId' : ''}
       WHERE json_extract(r.info, '$.archived') = ?

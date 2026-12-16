@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, session, type Session } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, safeStorage, session, type Session } from 'electron';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { once } from 'node:events';
@@ -10,6 +10,7 @@ import { application } from '../src/http.js';
 import { localDirectory } from '../src/local-data.js';
 import { Problem } from '../src/model.js';
 import { Store } from '../src/store.js';
+import { Credentials, signIn } from './credentials.js';
 
 process.umask(0o077);
 const directory = localDirectory();
@@ -23,7 +24,7 @@ function destination(url: string) {
   return /^usethatspace:\/\/local(\/a\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.exec(url)?.[1];
 }
 
-function workspaceSession(origin: string, key?: string) {
+function workspaceSession(origin: string, key?: string, signOut?: () => void) {
   // In-memory partitions keep credentials isolated even for two servers on different loopback ports.
   const isolated = session.fromPartition('workspace-' + randomUUID(), { cache: false });
   function allowed(permission: string, main: boolean, url?: string) {
@@ -57,6 +58,20 @@ function workspaceSession(origin: string, key?: string) {
         apiDestination(details.url, origin);
       return reply({ cancel: !permitted });
     }
+    if (
+      signOut &&
+      target.pathname === '/api/logout' &&
+      details.method === 'POST' &&
+      details.frame?.origin === origin &&
+      !details.frame.parent &&
+      details.resourceType === 'xhr'
+    ) {
+      try {
+        signOut();
+      } catch {
+        return reply({ cancel: true });
+      }
+    }
     reply({ cancel: details.resourceType === 'subFrame' && target.pathname !== '/frame' });
   });
   isolated.webRequest.onBeforeSendHeaders((details, reply) => {
@@ -88,7 +103,8 @@ function workspaceSession(origin: string, key?: string) {
   return isolated;
 }
 
-function createWindow(partition: Session, origin: string, isLocal: boolean) {
+function createWindow(partition: Session, origin: string, showLocal?: () => void) {
+  const isLocal = !showLocal;
   const win = new BrowserWindow({
     width: 1280,
     height: 850,
@@ -112,6 +128,10 @@ function createWindow(partition: Session, origin: string, isLocal: boolean) {
   });
   const content = win.webContents;
   content.setWindowOpenHandler(({ url }) => {
+    if (showLocal && url === 'usethatspace://local/' && new URL(content.getURL()).origin === origin) {
+      showLocal();
+      return { action: 'deny' };
+    }
     const target = URL.parse(url);
     if (
       target &&
@@ -160,22 +180,124 @@ function createWindow(partition: Session, origin: string, isLocal: boolean) {
 }
 
 async function start() {
-  const remotes = new Map<string, { partition: Session; win?: BrowserWindow }>();
+  const keys = process.platform === 'darwin' ? new Credentials(directory, safeStorage) : undefined;
+  type Remote = { partition: Session; win?: BrowserWindow; pending?: Promise<string | undefined> };
+  const remotes = new Map<string, Remote>();
+  const windows = new Set<BrowserWindow>();
+  function forget(origin: string) {
+    if (remotes.get(origin)?.pending) throw new Problem(409, 'Wait for sign-in to finish.');
+    keys?.forget(origin);
+  }
+  function remote(origin: string) {
+    let profile = remotes.get(origin);
+    if (!profile) {
+      profile = { partition: workspaceSession(origin, undefined, () => forget(origin)) };
+      remotes.set(origin, profile);
+    }
+    return profile;
+  }
+  async function authenticate(origin: string, profile: Remote, supplied?: string) {
+    const name = origin.startsWith('https:') ? '__Host-uts' : 'uts';
+    const url = origin + '/';
+    if (!supplied) {
+      const [cookie] = await profile.partition.cookies.get({ url, name, httpOnly: true });
+      if (cookie && /^[\w-]{43}$/.test(cookie.value)) return name + '=' + cookie.value;
+      if (!keys?.has(origin)) return;
+    }
+    if (!keys) return;
+    try {
+      const token = supplied ?? (await keys.read(origin));
+      const value = await signIn(origin, token);
+      if (supplied) await keys.save(origin, supplied);
+      await profile.partition.cookies.set({
+        url,
+        name,
+        value,
+        path: '/',
+        secure: true,
+        httpOnly: true,
+        sameSite: 'strict',
+        expirationDate: Date.now() / 1000 + 43195,
+      });
+      const visible = profile.win?.webContents;
+      if (visible?.getURL() === url) visible.reload();
+      return name + '=' + value;
+    } catch (error) {
+      if (error instanceof Problem) {
+        if (!supplied && error.status === 403) keys.forget(origin);
+        throw error;
+      }
+      throw new Problem(502, 'Could not sign in. Check your connection and unlock the Mac keychain.');
+    }
+  }
+  function connect(origin: string, supplied?: string) {
+    const profile = remote(origin);
+    if (supplied && profile.pending) throw new Problem(409, 'Wait for sign-in to finish.');
+    profile.pending ??= authenticate(origin, profile, supplied).finally(() => {
+      profile.pending = undefined;
+    });
+    return profile.pending;
+  }
+  let saved: string[] = [];
   const host: DesktopHost = {
+    keychain: keys && {
+      has: (origin) => keys.has(origin),
+      remember: async (origin, token) => {
+        await connect(origin, token);
+      },
+      forget,
+    },
+    serversChanged(servers) {
+      saved = servers;
+      const menu = Menu.buildFromTemplate([
+        ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+        { role: 'fileMenu' },
+        { role: 'editMenu' },
+        { role: 'viewMenu' },
+        {
+          label: 'Workspaces',
+          submenu: [
+            { id: 'local-library', label: 'On this device', accelerator: 'CmdOrCtrl+1', click: () => open() },
+            ...servers.map((target, i) => ({
+              id: 'server-' + i,
+              label: target,
+              accelerator: i < 8 ? 'CmdOrCtrl+' + (i + 2) : undefined,
+              click: () => {
+                if (saved.includes(target))
+                  void host
+                    .open(target)
+                    .catch(() =>
+                      dialog.showErrorBox(
+                        'Use That Space',
+                        'Could not open this server. Check your connection.',
+                      ),
+                    );
+              },
+            })),
+          ],
+        },
+        { role: 'windowMenu' },
+      ]);
+      Menu.setApplicationMenu(menu);
+    },
     mcp: {
       command: process.execPath,
       args: [join(app.getAppPath(), 'src', 'local-mcp.js'), '--agent', 'default'],
       env: { ELECTRON_RUN_AS_NODE: '1', UTS_LOCAL_DIR: directory },
     },
     async open(origin) {
-      const profile = remotes.get(origin) ?? { partition: workspaceSession(origin), win: undefined };
-      remotes.set(origin, profile);
+      const profile = remote(origin);
+      if (keys?.has(origin)) {
+        // Manual sign-in remains available if Keychain is locked or the server rotated its token.
+        await connect(origin).catch(() => undefined);
+        if (remotes.get(origin) !== profile) return;
+      }
       if (profile.win) {
         if (profile.win.isMinimized()) profile.win.restore();
         profile.win.focus();
         return;
       }
-      const win = createWindow(profile.partition, origin, false);
+      const win = createWindow(profile.partition, origin, () => open());
       profile.win = win;
       win.on('closed', () => {
         profile.win = undefined;
@@ -189,16 +311,13 @@ async function start() {
     },
     forget(origin) {
       const profile = remotes.get(origin);
+      if (profile?.pending) throw new Problem(409, 'Wait for sign-in to finish.');
       if (profile?.win) throw new Problem(409, 'Close the server window before removing it.');
       if (profile) void profile.partition.clearStorageData();
       remotes.delete(origin);
     },
     async cookie(origin) {
-      const profile = remotes.get(origin);
-      if (!profile) return;
-      const name = origin.startsWith('https:') ? '__Host-uts' : 'uts';
-      const [cookie] = await profile.partition.cookies.get({ url: origin + '/', name, httpOnly: true });
-      if (cookie && /^[\w-]{43}$/.test(cookie.value)) return name + '=' + cookie.value;
+      return connect(origin);
     },
   };
   const store = new Store(join(directory, 'workspace.sqlite'));
@@ -215,7 +334,6 @@ async function start() {
   if (!address || typeof address === 'string') throw Error('Could not bind the local workspace');
   const origin = 'http://127.0.0.1:' + address.port;
   const partition = workspaceSession(origin, owner);
-  const windows = new Set<BrowserWindow>();
   function open(path = '/') {
     const existing = [...windows].find((win) => win.webContents.getURL() === origin + path);
     if (existing) {
@@ -223,7 +341,7 @@ async function start() {
       existing.focus();
       return;
     }
-    const win = createWindow(partition, origin, true);
+    const win = createWindow(partition, origin);
     windows.add(win);
     win.on('closed', () => windows.delete(win));
     void win.loadURL(origin + path).catch(() => {
@@ -235,9 +353,7 @@ async function start() {
     server.closeAllConnections();
     store.close();
   });
-  app.on('activate', () => {
-    if (!windows.size) open();
-  });
+  app.on('activate', () => open());
   onOpen = open;
   open(pending);
 }

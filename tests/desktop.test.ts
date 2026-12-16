@@ -11,6 +11,7 @@ import { type DesktopHost, desktopRoutes } from '../src/desktop.js';
 import { application } from '../src/http.js';
 import { Problem } from '../src/model.js';
 import { Store } from '../src/store.js';
+import { Credentials, signIn } from '../desktop/credentials.js';
 
 async function listen(t: TestContext, server: Server) {
   server.listen(0, '127.0.0.1');
@@ -103,6 +104,91 @@ test('profiles remember the local choice and canonical address only', async (t) 
   assert.deepEqual(opened, [profile.origin]);
   await next('/api/desktop/servers', 'DELETE', profile);
   await assert.rejects(() => next('/api/desktop/open', 'POST', profile), Problem);
+});
+
+test('remembering requires a saved HTTPS origin and never returns or persists a plaintext token', async (t) => {
+  const { routes, host, directory } = fixture(t);
+  const origin = 'https://example.org';
+  const token = secret();
+  let saved = '';
+  host.keychain = {
+    has: (target) => saved === target,
+    async remember(target, input) {
+      assert.equal(input, token);
+      saved = target;
+    },
+    forget(target) {
+      if (saved === target) saved = '';
+    },
+  };
+  const save = (target: string) => routes('/api/desktop/sign-in', 'POST', { origin: target, token });
+  await assert.rejects(() => save(origin), Problem);
+  const untrusted = 'http://127.0.0.1:1234';
+  for (const url of [untrusted, origin]) await routes('/api/desktop/servers', 'POST', { origin: url });
+  await assert.rejects(() => save(untrusted), Problem);
+  assert.equal(saved, '');
+  const config = (await save(origin)) as { remembered: string[] };
+  assert.deepEqual(config.remembered, [origin]);
+  assert(!JSON.stringify(config).includes(token));
+  assert(!readFileSync(join(directory, 'workspaces.json'), 'utf8').includes(token));
+  await routes('/api/desktop/sign-in', 'DELETE', { origin });
+  assert.equal(saved, '');
+  await save(origin);
+  await routes('/api/desktop/servers', 'DELETE', { origin });
+  assert.equal(saved, '');
+});
+
+test('Keychain protection fails closed and a copied encrypted record cannot switch origins', async (t) => {
+  const { directory } = fixture(t);
+  const origin = 'https://example.org';
+  const token = secret();
+  const other = 'https://example.org:9443';
+  let unlocked = false;
+  let envelope = '';
+  const keys = new Credentials(directory, {
+    async isAsyncEncryptionAvailable() {
+      return unlocked;
+    },
+    async encryptStringAsync(text) {
+      envelope = text;
+      return Buffer.from('ciphertext');
+    },
+    async decryptStringAsync() {
+      return { result: envelope };
+    },
+  });
+  await assert.rejects(() => keys.save(origin, token));
+  assert(!keys.has(origin));
+  unlocked = true;
+  await keys.save(origin, token);
+  assert.equal(await keys.read(origin), token);
+  assert.equal(readFileSync(join(directory, 'server-' + digest(origin) + '.enc'), 'utf8'), 'ciphertext');
+  const first = envelope;
+  await keys.save(other, secret());
+  envelope = first;
+  await assert.rejects(() => keys.read(other));
+  keys.forget(origin);
+  assert(!keys.has(origin));
+  await assert.rejects(() => signIn('http://localhost', token), Problem);
+});
+
+test('remembered login only posts to the owner endpoint without following redirects', async (t) => {
+  const origin = 'https://example.org';
+  const token = secret(),
+    value = secret();
+  const mock = t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    assert.equal(url, origin + '/api/login');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.body, JSON.stringify({ token }));
+    return new Response(null, {
+      headers: { 'set-cookie': '__Host-uts=' + value + '; HttpOnly; Secure; Path=/' },
+    });
+  });
+  assert.equal(await signIn(origin, token), value);
+  mock.mock.mockImplementation(async () => new Response(null, { status: 401 }));
+  await assert.rejects(() => signIn(origin, token), Problem);
+  mock.mock.mockImplementation(async () => new Response(null, { status: 307 }));
+  await assert.rejects(() => signIn(origin, token), Problem);
 });
 
 test('transfer reads the chosen revision and never follows redirects or sends handoff metadata', async (t) => {
@@ -218,5 +304,13 @@ test('desktop sends access changes without files or passwords in the local profi
   assert.deepEqual(JSON.parse(readFileSync(join(directory, 'workspaces.json'), 'utf8')), {
     started: false,
     servers: [origin],
+    publications: [{ origin, id, sourceRev: 1, expiresAt: null }],
   });
+  const reload = desktopRoutes(store, directory, host);
+  assert.equal(
+    ((await reload('/api/desktop', 'GET', null)) as { publications: unknown[] }).publications.length,
+    1,
+  );
+  await reload('/api/desktop/servers', 'DELETE', { origin });
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, 'workspaces.json'), 'utf8')).publications, []);
 });

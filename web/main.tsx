@@ -6,7 +6,7 @@ import { ArrowRight, LockKeyhole, LoaderCircle } from 'lucide-react';
 import { Problem, type Artifact } from '../src/model.js';
 import { Brand, Notice, request } from './ui.js';
 import { Library } from './Library.js';
-import { Desktop } from './Desktop.js';
+import { Desktop, ServerWorkspace } from './Desktop.js';
 import { Studio, Viewer } from './Studio.js';
 
 function Gate({
@@ -28,6 +28,7 @@ function Gate({
     <main className="gate">
       <form className="gate-card" onSubmit={submit}>
         <Brand />
+        {!shared && <ServerWorkspace />}
         <h1>{shared ? 'Protected artifact' : 'Open your workspace'}</h1>
         <p>
           {shared

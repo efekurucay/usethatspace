@@ -115,7 +115,20 @@ async function run(link) {
     await remote.getByLabel('Owner token').fill(owner);
     await button(remote, 'Sign in').click();
     await expect(remote.getByRole('heading', { name: 'Library' })).toBeVisible();
-    await page.bringToFront();
+    await button(remote, 'On this device').click();
+    await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
+    const switchTo = (id) =>
+      app.evaluate(({ Menu }, id) => {
+        const item = Menu.getApplicationMenu().getMenuItemById(id);
+        item.click();
+        return item.accelerator;
+      }, id);
+    assert.equal(await switchTo('local-library'), 'CmdOrCtrl+1');
+    await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
+    assert.equal(await switchTo('server-0'), 'CmdOrCtrl+2');
+    await expect.poll(() => remote.evaluate(() => document.hasFocus())).toBe(true);
+    await switchTo('local-library');
+    assert.equal(app.windows().length, 2);
     await button(page, 'On this device').click();
     await button(page, 'Connect an agent').click();
     await page.getByText('Preview prompt', { exact: true }).click();
@@ -170,9 +183,11 @@ async function run(link) {
     assert.equal(first.summary, '');
     assert.deepEqual(first.sources, []);
     await button(page, 'Done').click();
+    await expect(page.locator('.studio-header .published-badge')).toHaveText('Published r1');
     await page.getByLabel('Artifact title').fill('Edited example');
     await button(page, 'Save').click();
     await expect(page.getByText('Saved · r2')).toBeVisible();
+    await expect(page.locator('.studio-header .published-badge')).toContainText('Draft');
     assert.equal((await (await reader(readerPassword)).json()).title, 'Example');
     await button(page, 'Publish').click();
     await button(page, 'Check server').click();
@@ -191,6 +206,7 @@ async function run(link) {
     await button(page, 'Revoke link').click();
     await button(page, 'Confirm revoke').click();
     await expect(page.getByRole('dialog')).toContainText('Link revoked');
+    await expect(page.locator('.published-badge')).toHaveCount(0);
     assert.equal((await reader()).status, 404);
     assert.equal(store.list({}).length, 1);
     await button(page, 'Close').click();
@@ -258,6 +274,7 @@ async function run(link) {
     const library = await app.firstWindow();
     await expect(library.getByRole('heading', { name: 'Library' })).toBeVisible();
     await expect(library.getByText('Edited example', { exact: true }).first()).toBeVisible();
+    await expect(library.locator('.published-badge')).toHaveCount(1);
     await button(library, 'Open by ID').click();
     await library.getByLabel('Artifact ID or local link').fill(counterId);
     await button(library, 'Open artifact').click();

@@ -17,7 +17,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { Problem, type Artifact, type Draft, type Files, type Revision } from '../src/model.js';
+import { Problem, type Artifact, type Draft, type Files, type Revision, type Share } from '../src/model.js';
 import { Brand, Modal, Notice, reason, request, root } from './ui.js';
 import { FormatIcon, formats } from './artwork.js';
 import { downloadFile } from './editors/common.js';
@@ -25,7 +25,7 @@ import { Editor } from './editors/index.js';
 import { Respond } from './Responses.js';
 import { supportsResponses } from '../src/responses.js';
 import { Preview } from './Preview.js';
-import { useDesktop } from './Desktop.js';
+import { Published, useDesktop } from './Desktop.js';
 import { Publish } from './Publish.js';
 import { Source } from './Source.js';
 import { Comments, History, InfoPanel, Sharing } from './Panels.js';
@@ -190,6 +190,29 @@ function Workspace({
   const [panel, setPanel] = useState<Panel>();
   const [source, setSource] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [publishedRev, setPublishedRev] = useState<number>();
+  useEffect(() => {
+    if (desktop || sharing) return;
+    let cancelled = false;
+    request<Share[]>(url + '/shares')
+      .then((links) => {
+        if (!cancelled)
+          setPublishedRev(
+            Math.max(
+              0,
+              ...links
+                .filter((link) => !link.expiresAt || Date.parse(link.expiresAt) > Date.now())
+                .map((link) => link.rev),
+            ),
+          );
+      })
+      .catch(() => {
+        if (!cancelled) setPublishedRev(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [desktop, sharing, url]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
@@ -357,6 +380,7 @@ function Workspace({
           readOnly={disabled}
           onChange={(e) => change({ title: e.target.value })}
         />
+        <Published id={base.id} rev={base.rev} dirty={dirty} hosted={publishedRev} />
         <span className="save-status">
           {busy ? 'Working…' : snapshot ? 'Preview' : dirty ? 'Unsaved' : 'Saved'} · r{current.rev}
         </span>

@@ -94,6 +94,31 @@ test('desktop remembers the local choice, manages origins and opens a local ID',
   await expect(page.getByLabel('Artifact title')).toHaveValue('Desktop example');
 });
 
+test('Mac owner can remember and forget a saved sign-in or open the server directly', async ({ page }) => {
+  const { settings, opened } = await desktop(page, true);
+  settings.servers.push(site);
+  Object.assign(settings, { remembered: [] });
+  const token = 'synthetic-token'.repeat(3);
+  await page.route('**/api/desktop/sign-in', (route) => {
+    const save = route.request().method() === 'POST';
+    expect(route.request().postDataJSON()).toEqual(save ? { origin: site, token } : { origin: site });
+    Object.assign(settings, { remembered: save ? [site] : [] });
+    return route.fulfill({ json: settings });
+  });
+  await page.goto('/');
+  await page.locator('.server-shortcut').click();
+  await expect.poll(() => opened.length).toBe(1);
+  await button(page, 'Workspaces').click();
+  await button(page, 'Remember sign-in…').click();
+  await page.getByLabel('Owner token').fill(token);
+  await button(page, 'Sign in and remember').click();
+  await expect.poll(() => opened.length).toBe(2);
+  await button(page, 'Workspaces').click();
+  await button(page, 'Sign-in saved · Forget token').click();
+  await expect(button(page, 'Remember sign-in…')).toBeVisible();
+  expect(await page.locator('body').textContent()).not.toContain(token);
+});
+
 test('self-hosting guidance copies a private setup plan without connecting or uploading', async ({
   page,
 }) => {
@@ -248,6 +273,7 @@ test('desktop reviews saved files and asks before sending, updating or revoking 
   await expect(page.getByRole('dialog')).toContainText('Password required');
   await button(page, 'Confirm publish').click();
   await expect(page.getByLabel('Published URL')).toHaveValue(site + '/s#sample');
+  await expect(page.locator('.studio-header .published-badge')).toHaveText('Published r1');
   expect(calls.at(-1)).toEqual({
     action: 'publish',
     id,
@@ -295,6 +321,7 @@ test('desktop reviews saved files and asks before sending, updating or revoking 
   await button(page, 'Revoke link').click();
   await button(page, 'Confirm revoke').click();
   await expect(page.getByRole('dialog')).toContainText('Link revoked');
+  await expect(page.locator('.published-badge')).toHaveCount(0);
   expect(calls.at(-1)).toEqual({
     action: 'revoke',
     id,

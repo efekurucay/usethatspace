@@ -24,7 +24,7 @@ import { kinds, type Artifact, type Draft, type Info, type Kind } from '../src/m
 import { templates } from './editors/index.js';
 import { Age, Brand, Modal, Notice, reason, request, root } from './ui.js';
 import { AgentConnection } from './AgentSetup.js';
-import { WorkspaceSwitch, OpenById, useDesktop } from './Desktop.js';
+import { WorkspaceSwitch, OpenById, Published, ServerWorkspace, useDesktop } from './Desktop.js';
 import { Artwork, FormatIcon, formats } from './artwork.js';
 
 const sections = [
@@ -239,7 +239,7 @@ export function Library({
   onSignOut: () => Promise<void>;
 }) {
   const desktop = useDesktop();
-  const [items, setItems] = useState<Info[]>([]);
+  const [items, setItems] = useState<(Info & { publishedRev?: number })[]>([]);
   const [spaces, setSpaces] = useState<string[]>([]);
   const [section, setSection] = useState<View>('Library');
   const [space, setSpace] = useState('');
@@ -360,7 +360,7 @@ export function Library({
             <X size={18} />
           </button>
         </div>
-        {desktop && <WorkspaceSwitch />}
+        {desktop ? <WorkspaceSwitch /> : <ServerWorkspace />}
         <nav aria-label="Workspace">
           <div className="eyebrow">Workspace</div>
           {sections.map(({ name, icon: Icon }) => (
@@ -528,10 +528,12 @@ export function Library({
                 <article className="artifact-card" key={item.id}>
                   <button className="card-main" onClick={() => onOpen(item.id)}>
                     {grid && <Artwork kind={item.kind} />}
+                    {grid && <Published id={item.id} rev={item.rev} hosted={item.publishedRev} />}
                     <span className="card-info">
                       <span className="card-title">
                         <FormatIcon kind={item.kind} />
                         <strong title={item.title}>{item.title}</strong>
+                        {!grid && <Published id={item.id} rev={item.rev} hosted={item.publishedRev} />}
                       </span>
                       <span className="card-sub">
                         <span>{item.space}</span>

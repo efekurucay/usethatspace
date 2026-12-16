@@ -29,6 +29,10 @@ Choose **On this device** to work offline. The packaged app includes its own run
 
 Choose **Connect to a server → Copy setup prompt** to plan and set up a private server with your coding agent. Review the hosting choice, cost and destination together. Once ready, select **I have a server URL**, paste the server address and sign in separately.
 
+Use **Workspaces** to switch windows. Cmd/Ctrl+1 opens the device library and Cmd/Ctrl+2 opens the first server. On a trusted Mac, choose **On this device → Remember sign-in…** next to a saved HTTPS server. The app protects the owner token with macOS Keychain. Close the window to keep the saved sign-in. Signing out of the server in the app forgets it.
+
+**Published r3** identifies a linked revision. **Draft** means the work differs from that revision. The device displays the last checked state. Use **Publish → Check server** to refresh it without sending files.
+
 To send local work, choose **Publish** on a saved artifact, review the destination and every file, and confirm. Set an optional password and expiration. This creates a separate hosted copy and a read-only link. Edit the access settings in place without changing the URL. Copy the URL immediately. Updates and revocation require explicit confirmation. The hosted copy remains after revocation. See [publication details](wiki/modules/publication.md).
 
 ![The empty library with starter templates](docs/library.png)

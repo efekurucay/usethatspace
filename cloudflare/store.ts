@@ -58,8 +58,8 @@ export class CloudStore implements Service {
     return this.db.prepare(text).bind(...params);
   }
 
-  async list(query: Query = {}) {
-    const search = catalogQuery(query);
+  async list(query: Query = {}, includeLinks = false) {
+    const search = catalogQuery(query, includeLinks);
     if (!search) return [];
     const rows = await this.sql(search.sql, ...search.params).all();
     return rows.results.map((row) => JSON.parse(String(row.info)) as Info);

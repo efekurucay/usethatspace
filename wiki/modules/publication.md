@@ -4,6 +4,10 @@
 
 An owner selects a saved local revision and a trusted server. Publishing sends the title, kind, entry path, every file of that revision and its local revision number to the server. Review the entire bundle before sending it. A hidden layer or unused file can contain private data. The server stores an independent artifact in the **Published** space with a fresh UUID, owner attribution, empty summary and empty source list. The local space, comments, checkpoints, history, flags and agent identity stay on the device.
 
+## Publication badges
+
+The hosted owner catalog shows the highest revision with an unexpired link. The device shows the highest unexpired source revision seen during an explicit check or transfer. Only the destination, local artifact ID, source revision and expiry are cached. The tooltip lists known destinations. A differing head or unsaved edit adds **Draft**. The space name alone never implies access. After a server-side change, use **Publish → Check server** on the device to verify the link. A revoke or an empty check clears that destination's badge.
+
 The [HTTP handler](../../src/http.ts) authenticates the hosted owner. [routePublication](../../src/publication.ts) validates operations at `/api/publications/{key}`. The key is a stable 64-character lowercase hexadecimal identifier for a local artifact and destination. It provides no authorization. MCP clients have no publication tool. Trusted agents on the destination can read and edit the hosted copy like other private artifacts.
 
 | Method | Request | Result |

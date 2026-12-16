@@ -123,7 +123,7 @@ export interface Library {
   readData(id: string, rev: number): import('./app-data.js').AppData;
   writeData(id: string, rev: number, expected: number, value: unknown): import('./app-data.js').AppData;
   close(): void;
-  list(query: Query): Info[];
+  list(query: Query, includeLinks?: boolean): Info[];
   create(draft: Draft, author: string): Artifact;
   head(id: string): number;
   get(id: string, rev?: number): Artifact;

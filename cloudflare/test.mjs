@@ -143,6 +143,8 @@ async function exercise(t, useBucket) {
   await tool('sheet_edit', cell);
   assert.deepEqual((await tool('sheet_read', { id: sheet.id, range: 'A1' })).values, [['changed']]);
   const shared = await json(route + '/shares', 'POST', { rev: 1, password: 'private answer' });
+  const badge = async () => (await json('/api/artifacts')).find((item) => item.id === a.id).publishedRev;
+  assert.equal(await badge(), 1);
   const view = (token, password) => call('/api/view', 'POST', { token, password }, '');
   assert.equal((await view(shared.token)).status, 401);
   const visible = await (await view(shared.token, 'private answer')).json();
@@ -160,6 +162,7 @@ async function exercise(t, useBucket) {
     409,
   );
   await json(route + '/shares/' + shared.id, 'DELETE', { expectedTag: patch.accessTag });
+  assert.equal(await badge(), undefined);
   assert.equal((await view(shared.token)).status, 404);
   const publication = '/api/publications/' + 'b'.repeat(64);
   const snap = { sourceRev: 1, title: draft.title, files: draft.files, kind: draft.kind, entry: draft.entry };

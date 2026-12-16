@@ -10,6 +10,8 @@ A single user needs to keep local work accessible to several independent coding 
 
 Use one editor bundle and one TypeScript storage and tool contract. A desktop workspace belongs to an OS user. Each server origin identifies a separate trust domain. Saving an origin records an address only. Connecting opens that server in its own isolated session. No background agent or automatic replication is required.
 
+The owner may explicitly remember a verified HTTPS login on macOS. [Keychain-backed encryption](../modules/security.md) binds a device record to one origin while the web partition remains ephemeral. Persisting the entire browser partition would retain unrelated server data and leave session expiration unresolved. Closing a window preserves this choice. Signing out in the app removes it.
+
 The [desktop host](../../desktop/main.ts) embeds Electron and its Node runtime. It binds a loopback HTTP server on an ephemeral port with a per-launch credential. The browser sees the same React application as a hosted install. The [local MCP entry](../../src/local-mcp.ts) runs directly in the packaged executable's Node mode. Local writers use the same [SQLite revision checks](../modules/storage.md). Only the desktop host or a hosted owner session can initiate [publication](../modules/publication.md) through the application.
 
 ## Alternatives

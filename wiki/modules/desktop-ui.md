@@ -2,7 +2,11 @@
 
 ## Choose a workspace
 
-[Owner](../../web/main.tsx) enters the [desktop shell](../../web/Desktop.tsx) only for an authenticated session with `desktop: true`. Other installations use the browser sign-in and sharing flow. The desktop renderer calls same-origin HTTP endpoints. It receives no remote sign-in token.
+[Owner](../../web/main.tsx) enters the [desktop shell](../../web/Desktop.tsx) only for an authenticated session with `desktop: true`. Other installations use the browser sign-in and sharing flow. The desktop renderer calls same-origin HTTP endpoints. Saved tokens and session cookies are never returned to the renderer.
+
+- Choose **Workspaces** from the app menu in either window. Cmd/Ctrl+1 focuses the local library. Cmd/Ctrl+2 through 9 open the first eight saved servers. The sidebar offers direct access to the first three. The server window also offers **On this device** at sign-in and in the library. Switching keeps open drafts intact.
+- On macOS, select **On this device → Remember sign-in…** beside a saved HTTPS destination. Verify the origin and enter its owner token. The app checks the login before saving it with [Keychain protection](security.md). Opening that server or checking a publication can establish a new session. Ordinary local browsing stays offline.
+- Close the window to keep the sign-in. **Forget token** removes the saved credential and keeps the current session. **Sign out** in the desktop server window also ends the server session. Removing the address deletes the device's saved credential and publication badges for it. Sign-in in an external browser is independent.
 
 - **On this device** records the local choice. Future launches open the local library directly. A direct artifact link can open the editor even before a local workspace has been selected.
 - **Connect to a server → Copy setup prompt** prepares a conversation about single-owner hosting with Docker, Node.js or Cloudflare. The [setup prompt](../../web/AgentSetup.tsx) asks the agent to obtain approval before provisioning or deploying and return a verified origin. Copying does not contact a provider, register a destination or send any files.

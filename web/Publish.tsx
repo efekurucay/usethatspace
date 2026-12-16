@@ -7,12 +7,14 @@ import { openServer, Servers, useDesktop } from './Desktop.js';
 import { Copy, Modal, Notice, reason, request } from './ui.js';
 import { AccessForm, describeAccess, type AccessSettings } from './LinkAccess.js';
 
-type Result = { publication: Publication | null; url?: string };
+type Result = { publication: Publication | null; url?: string; cacheError?: boolean };
 type Action = 'inspect' | 'publish' | 'revoke' | 'protect';
 
 export function Publish({ artifact, close }: { artifact: Artifact; close: () => void }) {
-  const { config } = useDesktop()!;
-  const [origin, setOrigin] = useState(config.servers[0] ?? '');
+  const { config, update: refresh } = useDesktop()!;
+  const [origin, setOrigin] = useState(
+    config.publications?.find((p) => p.id === artifact.id)?.origin ?? config.servers[0] ?? '',
+  );
   const [connecting, setConnecting] = useState(false);
   const [result, setResult] = useState<Result>();
   const [confirm, setConfirm] = useState<Action>();
@@ -51,6 +53,17 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
         ...(action === 'publish' ? { sourceRev: artifact.rev } : {}),
       });
       setResult(next);
+      if (next.cacheError)
+        setError('Server action succeeded. Could not save the publication badge on this device.');
+      const items = (config.publications ?? []).filter((p) => p.origin !== target || p.id !== artifact.id);
+      if (next.publication)
+        items.push({
+          origin: target,
+          id: artifact.id,
+          sourceRev: next.publication.sourceRev,
+          expiresAt: next.publication.expiresAt,
+        });
+      refresh({ ...config, publications: items });
       if (action === 'publish' && !next.url)
         setMessage('Published revision ' + artifact.rev + ' to the same link.');
       if (action === 'protect') setMessage('Updated access for the existing link.');
@@ -118,7 +131,10 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
             {!result ? (
               <>
                 <small className="quiet">
-                  Sign in to your server in the desktop app. Check for a published copy before sending files.
+                  {config.remembered?.includes(target)
+                    ? 'Saved sign-in · '
+                    : 'Sign in to your server in the desktop app. '}
+                  Check for a published copy before sending files.
                 </small>
                 <div className="row">
                   <button className="btn" disabled={busy} onClick={() => run('open')}>

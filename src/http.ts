@@ -272,7 +272,7 @@ export function application(store: Service, config: Config) {
       }
       if (path === '/api/artifacts') {
         if (method === 'GET')
-          return json(await store.list(listQuery.parse(Object.fromEntries(searchParams))));
+          return json(await store.list(listQuery.parse(Object.fromEntries(searchParams)), !local));
         if (method === 'POST')
           return json(await store.create(draftSchema.parse(await body(req)), 'owner'), 201);
       }

@@ -2,6 +2,8 @@
 
 A [desktop workspace](desktop.md) uses an OS account boundary. Anyone with file access as that user can read its SQLite data, including history. Use full-disk encryption and trusted local agents. Server sessions and device credentials are separate. Publishing to another workspace is an explicit export of the complete reviewed files. Review [publication recovery and retention](publication.md) before sharing.
 
+On a trusted Mac, [Credentials](../../desktop/credentials.ts) uses [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) with the macOS Keychain to encrypt an owner token and its exact HTTPS origin in a private device file. Unlocking that Mac account can allow access to the server. An ad hoc signature can cause a Keychain prompt after an app update. Encryption failure prevents saving. A copied record for another origin cannot authorize a login. The host posts only to the saved origin's `/api/login` with redirects disabled. Only the resulting HttpOnly cookie enters the server partition. See [sign-out and removal](desktop-ui.md).
+
 Hosted [HTTP routing](../../src/http.ts) separates four actors. One trusted owner signs in with an environment secret. Agent credentials are independently configured. A reader holds an opaque share capability. HTML authors control a sandboxed document. It starts with the selected files. The saved owner preview offers two narrowly defined capabilities.
 
 ## Owner and agent

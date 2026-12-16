@@ -32,8 +32,14 @@ const server = z
     return url.origin;
   });
 const profile = z.strictObject({ origin: server });
-const settings = z.strictObject({ started: z.boolean(), servers: z.array(server).max(32) });
 const action = profile.extend({ id: z.string().uuid() });
+const badge = action.extend({ sourceRev: revision, expiresAt: z.iso.datetime({ offset: true }).nullable() });
+const settings = z.strictObject({
+  started: z.boolean(),
+  servers: z.array(server).max(32),
+  publications: z.array(badge).optional(),
+});
+export type PublicationBadge = z.infer<typeof badge>;
 const guard = { expected: revision, expectedShareId: z.string().uuid(), expectedTag: accessTag };
 const transfer = z.union([
   action.extend({ action: z.literal('inspect') }),
@@ -82,30 +88,56 @@ async function responseBody(response: Response, limit = 8192) {
 
 export interface DesktopHost {
   mcp: { command: string; args: string[]; env?: Record<string, string> };
+  serversChanged?(origins: string[]): void;
+  keychain?: {
+    has(origin: string): boolean;
+    remember(origin: string, token: string): Promise<void>;
+    forget(origin: string): void;
+  };
   open(origin: string): Promise<void>;
   forget(origin: string): void;
   cookie(origin: string): Promise<string | undefined>;
 }
 
-// Only the main process can access the server session. The renderer never supplies a URL path,
-// request headers, a remote token or the file data to send.
+// Only the main process can read saved credentials and server sessions.
 export function desktopRoutes(store: Library, directory: string, host: DesktopHost) {
   const file = join(directory, 'workspaces.json');
-  let state = existsSync(file)
+  let state: z.infer<typeof settings> = existsSync(file)
     ? settings.parse(JSON.parse(readFileSync(file, 'utf8')))
     : { started: false, servers: [] as string[] };
+  host.serversChanged?.(state.servers);
   function config() {
-    return { ...state, mcp: host.mcp, dataDir: directory };
+    const { keychain } = host;
+    const remembered = keychain && state.servers.filter((origin) => keychain.has(origin));
+    return { ...state, mcp: host.mcp, dataDir: directory, remembered };
   }
   function save(next: typeof state) {
     const tmp = file + '.' + randomUUID();
     writeFileSync(tmp, JSON.stringify(next), { flag: 'wx', mode: 0o600 });
     renameSync(tmp, file);
+    if (state.servers !== next.servers) host.serversChanged?.(next.servers);
     state = next;
     return config();
   }
   function requireSaved(origin: string) {
     if (!state.servers.includes(origin)) throw new Problem(404, 'Select a saved server.');
+  }
+  function record(origin: string, id: string, publication: z.infer<typeof published> | null, url?: string) {
+    const cached = state.publications ?? [];
+    const publications = cached.filter((p) => p.origin !== origin || p.id !== id);
+    if (publication) {
+      const { sourceRev, expiresAt } = publication;
+      publications.push({ origin, id, sourceRev, expiresAt });
+    }
+    // A failed local cache write must never swallow the only copy of a new link.
+    if (state.servers.includes(origin) && JSON.stringify(cached) !== JSON.stringify(publications)) {
+      try {
+        save({ ...state, publications });
+      } catch {
+        return { publication, url, cacheError: true };
+      }
+    }
+    return { publication, ...(url ? { url } : {}) };
   }
   async function publish(input: unknown) {
     const command = transfer.parse(input);
@@ -163,15 +195,15 @@ export function desktopRoutes(store: Library, directory: string, host: DesktopHo
       const result = await responseBody(response);
       if (action === 'revoke') {
         z.strictObject({ ok: z.literal(true) }).parse(result);
-        return { publication: null };
+        return record(origin, id, null);
       }
       if (action === 'publish' && command.expected === 0) {
         const { token, ...publication } = published
           .extend({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
           .parse(result);
-        return { publication, url: origin + '/s#' + token };
+        return record(origin, id, publication, origin + '/s#' + token);
       }
-      return { publication: (action === 'inspect' ? published.nullable() : published).parse(result) };
+      return record(origin, id, (action === 'inspect' ? published.nullable() : published).parse(result));
     } catch (e) {
       if (e instanceof Problem) throw e;
       throw unavailable();
@@ -180,6 +212,16 @@ export function desktopRoutes(store: Library, directory: string, host: DesktopHo
   return async (path: string, method: string, input: unknown): Promise<unknown> => {
     if (path === '/api/desktop' && method === 'GET') return config();
     if (path === '/api/desktop/start' && method === 'POST') return save({ ...state, started: true });
+    if (path === '/api/desktop/sign-in' && host.keychain && (method === 'POST' || method === 'DELETE')) {
+      const { origin } = profile.strip().parse(input);
+      requireSaved(origin);
+      if (!origin.startsWith('https:')) throw new Problem(400, 'Remember sign-in requires HTTPS.');
+      if (method === 'POST') {
+        const { token } = profile.extend({ token: z.string().regex(/^[!-~]{32,256}$/) }).parse(input);
+        await host.keychain.remember(origin, token);
+      } else host.keychain.forget(origin);
+      return config();
+    }
     if (path === '/api/desktop/servers') {
       const { origin } = profile.parse(input);
       if (method === 'POST') {
@@ -190,7 +232,12 @@ export function desktopRoutes(store: Library, directory: string, host: DesktopHo
       if (method === 'DELETE') {
         requireSaved(origin);
         host.forget(origin);
-        return save({ ...state, servers: state.servers.filter((address) => address !== origin) });
+        host.keychain?.forget(origin);
+        return save({
+          ...state,
+          servers: state.servers.filter((address) => address !== origin),
+          publications: state.publications?.filter((p) => p.origin !== origin),
+        });
       }
     }
     if (path === '/api/desktop/open' && method === 'POST') {

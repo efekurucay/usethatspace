@@ -173,8 +173,8 @@ export class Store implements Library {
     }
   }
 
-  list(query: Query = {}): Info[] {
-    const search = catalogQuery(query);
+  list(query: Query = {}, includeLinks = false): Info[] {
+    const search = catalogQuery(query, includeLinks);
     if (!search) return [];
     return this.db
       .prepare(search.sql)
