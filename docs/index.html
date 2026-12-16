@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Use That Space — A home for what your agents build</title>
+    <meta
+      name="description"
+      content="Keep the apps, reports, dashboards and designs your AI agents create in one private library. Free, open source, local or self-hosted."
+    />
+    <link rel="canonical" href="https://efekurucay.com/usethatspace/" />
+    <meta name="theme-color" content="#050505" />
+    <meta property="og:title" content="Use That Space — A home for what your agents build" />
+    <meta
+      property="og:description"
+      content="One private library for you and your coding agents. Run it on your desktop or host it yourself."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://efekurucay.com/usethatspace/" />
+    <meta property="og:image" content="https://efekurucay.com/usethatspace/assets/social.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Use That Space artifact library above a glowing planetary horizon"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
+    <link rel="preload" href="assets/horizon.webp" as="image" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="site.js"></script>
+    <noscript
+      ><style>
+        .copy,
+        .menu {
+          display: none !important;
+        }
+      </style></noscript
+    >
+  </head>
+  <body id="top">
+    <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" class="symbols">
+      <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+      <symbol id="down" viewBox="0 0 24 24">
+        <path d="M12 2v13m-5-5 5 5 5-5M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" />
+      </symbol>
+      <symbol id="github" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 .5a12 12 0 00-3.8 23.38c.6.1.82-.26.82-.58V21c-3.34.72-4.04-1.42-4.04-1.42-.54-1.39-1.33-1.76-1.33-1.76-1.09-.75.09-.73.09-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.1-.78.42-1.31.76-1.62-2.66-.3-5.47-1.33-5.47-5.94 0-1.31.47-2.39 1.24-3.23-.12-.3-.53-1.53.12-3.18 0 0 1.01-.32 3.3 1.23a11.36 11.36 0 015.99 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.88.12 3.18a4.64 4.64 0 011.24 3.23c0 4.62-2.81 5.63-5.49 5.93.43.37.82 1.1.82 2.23v3.38c0 .33.22.69.83.58A12 12 0 0012 .5Z"
+        />
+      </symbol>
+      <symbol id="search" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="7.5" />
+        <path d="m16 16 5 5" />
+      </symbol>
+      <symbol id="library" viewBox="0 0 24 24"><path d="M4 3v18M8 3v18M12 3l5-1 4 18-5 1z" /></symbol>
+      <symbol id="star" viewBox="0 0 24 24">
+        <path d="m12 2 3 6.5 7.2 1-5.2 5 .99 7L12 18l-6 3.5 1-7-5.2-5L9 8.5z" />
+      </symbol>
+      <symbol id="recent" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="M12 6.5V12l4 2" />
+      </symbol>
+      <symbol id="grid" viewBox="0 0 24 24">
+        <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" />
+      </symbol>
+      <symbol id="list" viewBox="0 0 24 24">
+        <path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1" />
+      </symbol>
+      <symbol id="plug" viewBox="0 0 24 24"><path d="M9 3v5m6-5v5M6 8h12v4a6 6 0 01-12 0zM12 18v4" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19" /></symbol>
+      <symbol id="monitor" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="20" height="14" rx="2" />
+        <path d="M12 17v4m-4 0h8" />
+      </symbol>
+      <symbol id="server" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="20" height="7" rx="2" />
+        <rect x="2" y="14" width="20" height="7" rx="2" />
+        <path d="M6 6.5h.2M6 17.5h.2" />
+      </symbol>
+      <symbol id="copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="13" height="13" rx="2" />
+        <path d="M4 16q-1 0-1-2V5q0-2 2-2h9q2 0 2 1" />
+      </symbol>
+    </svg>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="mast">
+      <a href="#top" class="brand"
+        ><img src="assets/mark.svg" width="34" height="34" alt="" />Use That Space</a
+      >
+      <button class="menu" aria-controls="navigation" aria-expanded="false" aria-label="Toggle navigation">
+        <svg viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" /></svg>
+      </button>
+      <nav id="navigation" aria-label="Main">
+        <a href="#demo">Demo</a>
+        <a href="#workflow">How it works</a>
+        <a href="#setup">Get started</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/efekurucay/usethatspace#readme"
+          >Docs <svg><use href="#external" /></svg
+        ></a>
+      </nav>
+      <a class="github pill dark" href="https://github.com/efekurucay/usethatspace"
+        ><svg><use href="#github" /></svg>GitHub</a
+      >
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="title">
+        <div class="intro">
+          <div class="sky" aria-hidden="true"></div>
+          <h1 id="title">A home for what<br /><em>your agents build.</em></h1>
+          <p>
+            Keep the apps, reports, and designs your AI agents create in one private library. Run it locally
+            or host it yourself.
+          </p>
+          <div class="actions">
+            <a class="pill bright" href="#downloads"
+              ><svg><use href="#down" /></svg>Download app</a
+            >
+            <a class="pill dark" href="#demo"
+              ><svg class="play" viewBox="0 0 20 20">
+                <path d="M5 3.6Q5 2 6.5 3L17 9q1.5 1 0 2L6.5 17Q5 18 5 16.4Z" /></svg
+              >Try the demo</a
+            >
+          </div>
+        </div>
+
+        <section id="demo" aria-label="Interactive sample library">
+          <noscript
+            ><img
+              class="still"
+              src="library.png"
+              alt="Use That Space showing templates in the desktop library"
+          /></noscript>
+          <div class="app" hidden>
+            <aside>
+              <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="brand">
+                <img src="assets/mark.svg" width="28" height="28" alt="" />Use That Space
+              </div>
+              <h3>Workspace</h3>
+              <button data-filter="Library" aria-pressed="true">
+                <svg><use href="#library" /></svg>Library
+              </button>
+              <button data-filter="Recent">
+                <svg><use href="#recent" /></svg>Recent
+              </button>
+              <button data-filter="Favorites">
+                <svg><use href="#star" /></svg>Favorites
+              </button>
+              <h3>Spaces</h3>
+              <button data-filter="Studio"><i></i>Studio</button>
+              <button data-filter="Product"><i></i>Product</button>
+              <button data-filter="Personal"><i></i>Personal</button>
+              <a href="#workflow"
+                ><svg><use href="#plug" /></svg>Connect an agent</a
+              >
+            </aside>
+            <div class="workspace">
+              <div class="toolbar">
+                <label
+                  ><svg><use href="#search" /></svg>
+                  <input
+                    type="search"
+                    placeholder="Search artifacts…"
+                    aria-label="Search artifacts"
+                    autocomplete="off"
+                  />
+                </label>
+                <span class="demo-tag">Interactive demo</span>
+              </div>
+              <div class="collection">
+                <div class="heading">
+                  <h2 class="scope" aria-live="polite">Library</h2>
+                  <select aria-label="Filter library">
+                    <option>Library</option>
+                    <option>Recent</option>
+                    <option>Favorites</option>
+                    <optgroup label="Spaces">
+                      <option>Studio</option>
+                      <option>Product</option>
+                      <option>Personal</option>
+                    </optgroup>
+                  </select>
+                  <div class="views" role="group" aria-label="View">
+                    <button aria-label="Grid view" aria-pressed="true">
+                      <svg><use href="#grid" /></svg>
+                    </button>
+                    <button aria-label="List view" aria-pressed="false">
+                      <svg><use href="#list" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="items"></div>
+                <div class="empty" hidden><span role="status"></span><button>Show all artifacts</button></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="workflow wrap" id="workflow">
+        <div class="description">
+          <span class="kicker">How it works</span>
+          <h2>Switch agents.<br /><em>Keep the thread.</em></h2>
+          <p>
+            Connect Claude Code, Codex, OpenCode, or another MCP client. Each agent can find the same files,
+            sources, and handoff notes.
+          </p>
+          <a
+            class="text-link"
+            href="https://github.com/efekurucay/usethatspace/blob/main/wiki/modules/agents.md"
+            >Read the agent guide <svg><use href="#external" /></svg
+          ></a>
+        </div>
+        <ol class="timeline">
+          <li>
+            <span>01</span>
+            <h3>Connect an agent</h3>
+            <p>
+              Open <strong>Connect an agent</strong> in your library. Copy the setup prompt into a trusted
+              agent on this device.
+            </p>
+          </li>
+          <li>
+            <span>02</span>
+            <h3>Start with Claude Code</h3>
+            <blockquote>
+              Create a dashboard in Use That Space called “Audience”. Use my signups CSV and add a note about
+              the data source.
+            </blockquote>
+            <button class="copy">
+              <svg><use href="#copy" /></svg><span>Copy prompt</span>
+            </button>
+          </li>
+          <li>
+            <span>03</span>
+            <h3>Pick it up in Codex</h3>
+            <blockquote>
+              Find “Audience” in Use That Space. Check the source note, add a monthly view, and save a new
+              revision.
+            </blockquote>
+            <button class="copy">
+              <svg><use href="#copy" /></svg><span>Copy prompt</span>
+            </button>
+          </li>
+        </ol>
+      </section>
+
+      <section id="setup" class="wrap">
+        <span class="kicker">Free &amp; open source</span>
+        <h2>Where will <em>your work live?</em></h2>
+        <div class="options">
+          <article id="downloads">
+            <svg><use href="#monitor" /></svg>
+            <h3>On your desktop</h3>
+            <p>Work offline with a local SQLite library. No account, Docker, or server setup required.</p>
+            <div class="links">
+              <a
+                href="https://github.com/efekurucay/usethatspace/releases/latest/download/Use-That-Space-darwin-arm64.zip"
+                >macOS <small>Apple silicon</small><svg><use href="#down" /></svg
+              ></a>
+              <a
+                href="https://github.com/efekurucay/usethatspace/releases/latest/download/Use-That-Space-win32-x64.zip"
+                >Windows <small>x64</small><svg><use href="#down" /></svg
+              ></a>
+              <a
+                href="https://github.com/efekurucay/usethatspace/releases/latest/download/Use-That-Space-linux-x64.tar.gz"
+                >Linux <small>x64</small><svg><use href="#down" /></svg
+              ></a>
+            </div>
+            <p class="note">
+              Early access. Builds lack publisher certificates and Mac notarization.
+              <a href="https://github.com/efekurucay/usethatspace/releases/latest"
+                >Release notes &amp; checksums</a
+              >
+            </p>
+          </article>
+          <article>
+            <svg><use href="#server" /></svg>
+            <h3>On your server</h3>
+            <p>
+              Run your own web workspace. Share a reviewed revision by link, with an optional password and
+              expiry.
+            </p>
+            <div class="links">
+              <a href="https://github.com/efekurucay/usethatspace#run-the-web-server"
+                >Node.js <small>SQLite</small><svg><use href="#external" /></svg
+              ></a>
+              <a href="https://github.com/efekurucay/usethatspace#docker-compose"
+                >Docker Compose <small>SQLite</small><svg><use href="#external" /></svg
+              ></a>
+              <a href="https://github.com/efekurucay/usethatspace/blob/main/wiki/modules/cloudflare.md"
+                >Cloudflare Workers <small>D1 · optional R2</small><svg><use href="#external" /></svg
+              ></a>
+            </div>
+            <p class="note">
+              The server has its own library. Your desktop files stay on your device until you publish.
+              <a href="https://github.com/efekurucay/usethatspace/blob/main/wiki/modules/hosting.md"
+                >Hosting guide</a
+              >
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="faq" class="wrap">
+        <div>
+          <span class="kicker">FAQ</span>
+          <h2>Good to <em>know.</em></h2>
+        </div>
+        <div>
+          <details>
+            <summary>What can I keep in Space?</summary>
+            <p>
+              Web apps, Markdown documents, slides, dashboards, designs, design systems, Excalidraw
+              whiteboards, mind maps, spreadsheets, structured data, polls, and availability grids. Each saved
+              version is a bundle of files you can export as a ZIP.
+            </p>
+          </details>
+          <details>
+            <summary>Do I need an AI subscription?</summary>
+            <p>
+              You can create, edit, and export work yourself for free. To use AI, connect a coding agent you
+              already use through the Model Context Protocol (MCP). Your agent’s own pricing and data policies
+              apply.
+            </p>
+          </details>
+          <details>
+            <summary>Can an agent publish my work?</summary>
+            <p>
+              The MCP tools can’t publish. Full-access agents can read and edit the entire library, so only
+              connect agents you trust. You choose which version to share on your server. Later edits stay
+              private until you update the link.
+            </p>
+          </details>
+          <details>
+            <summary>Can I undo an agent’s changes?</summary>
+            <p>
+              Yes. Open History to compare files or restore a saved version as a new revision. If two agents
+              edit the same revision, Space flags the conflict so one can’t silently overwrite the other.
+            </p>
+          </details>
+          <details>
+            <summary>Do people need an account to open a link?</summary>
+            <p>
+              No. Anyone with the link and its password, if set, can see the shared version and copy its
+              files. You can collect votes or meeting times, close responses, and revoke the link.
+            </p>
+          </details>
+          <details>
+            <summary>Is Use That Space open source?</summary>
+            <p>
+              Yes. The desktop app and server are available under the
+              <a href="https://github.com/efekurucay/usethatspace/blob/main/LICENSE">Apache 2.0 license</a>.
+              Each workspace is built for one owner and their trusted agents.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <section class="outro">
+        <img src="assets/mark.svg" alt="" width="56" height="56" />
+        <h2>Give your work <em>a home.</em></h2>
+        <div class="actions">
+          <a href="#downloads" class="pill bright"
+            ><svg><use href="#down" /></svg>Download app</a
+          ><a href="https://github.com/efekurucay/usethatspace" class="pill dark"
+            ><svg><use href="#github" /></svg>View on GitHub</a
+          >
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="#top"
+        ><img src="assets/mark.svg" alt="" width="28" height="28" />Use That Space</a
+      >
+      <a href="https://efekurucay.com/">By Efe Kuruçay</a>
+      <a href="https://github.com/efekurucay/usethatspace#readme">Docs</a>
+      <a href="https://github.com/efekurucay/usethatspace/releases">Releases</a>
+      <a href="https://github.com/efekurucay/usethatspace/blob/main/LICENSE">Apache 2.0</a>
+    </footer>
+
+    <dialog aria-labelledby="viewer-title">
+      <header>
+        <div>
+          <small></small>
+          <h2 id="viewer-title"></h2>
+        </div>
+        <button class="favorite" aria-label="Favorite">
+          <svg><use href="#star" /></svg>
+        </button>
+        <button class="exit" aria-label="Close" autofocus>
+          <svg><use href="#close" /></svg>
+        </button>
+      </header>
+      <div class="stage" aria-live="polite"></div>
+      <div class="controls"></div>
+    </dialog>
+  </body>
+</html>

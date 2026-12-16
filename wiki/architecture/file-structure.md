@@ -16,12 +16,15 @@
 | src/ | TypeScript server, transport boundaries and persistence |
 | web/ | Browser application and isolated HTML preview |
 | web/editors/ | Typed templates, readers and editors |
+| docs/ | [Public project site](https://efekurucay.com/usethatspace/) and README images. GitHub Pages serves this directory from main. |
 | tests/ | Server contracts and editor logic |
 | wiki/modules/ | Operational and behavioral contracts |
 | wiki/decisions/ | Decisions with consequences and alternatives |
 | wiki/_templates/ | Authoring conventions |
 
 The production build compiles server modules into dist/ and browser assets into dist/web/. User data belongs outside the static root. The server does not serve the working directory.
+
+The [interactive demo](../../docs/index.html) uses synthetic examples in browser memory. It runs without a workspace, credentials or a build step. Keep its URLs relative to the project directory and verify the demo and download links with [the site tests](../../e2e/site.spec.ts).
 
 ## Request flow
 

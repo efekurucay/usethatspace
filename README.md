@@ -1,5 +1,7 @@
 # Use That Space
 
+[Try the interactive demo](https://efekurucay.com/usethatspace/#demo) · [Download the desktop app](https://efekurucay.com/usethatspace/#downloads) · [Self-host](#run-the-web-server)
+
 An offline desktop app and self-hosted workspace for one person and their coding agents. Start a report with one agent, refine it in the browser and pick it up from a different client. Share a reviewed revision while keeping later edits private.
 
 ![Choose a local workspace or a server](docs/desktop.png)
@@ -19,7 +21,7 @@ These are independent libraries. There is no automatic upload, background sync o
 
 ### Desktop
 
-Open a [successful main build](https://github.com/efekurucay/usethatspace/actions/workflows/ci.yml) and download the archive for your platform in its Artifacts section. GitHub may require sign-in for CI downloads. Extract the complete archive. These are development builds with no publisher certificate or notarization. See [building from source](wiki/modules/desktop.md) if your OS blocks a downloaded build.
+Download the archive for your platform from the [latest release](https://github.com/efekurucay/usethatspace/releases/latest), verify it against `SHA256SUMS` and extract the complete archive. These are early access builds with no publisher certificate or notarization. See [building from source](wiki/modules/desktop.md) if your OS blocks a downloaded build.
 
 - **macOS** — Move Use That Space.app to Applications. The bundle has an ad hoc signature.
 - **Windows** — Run Use That Space.exe with its companion files in place.
