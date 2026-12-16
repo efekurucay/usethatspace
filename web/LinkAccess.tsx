@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import type { LinkAccess } from '../src/model.js';
+import { incomplete, LinkCard, PreviewFields } from './LinkPreview.js';
+import type { Artifact, LinkAccess, LinkPreview } from '../src/model.js';
 import { dateText, Notice } from './ui.js';
 
-export type AccessSettings = { password?: string | null; expiresAt: string | null };
+export type AccessSettings = { preview?: LinkPreview; password?: string | null; expiresAt: string | null };
 
 export function describeAccess({
   protected: locked,
@@ -22,17 +23,23 @@ function localDate(value?: string | null) {
 
 export function AccessForm({
   current,
+  artifact,
+  origin = location.origin,
   busy,
   publish,
   save,
   cancel,
 }: {
   current?: LinkAccess;
+  artifact?: Artifact;
+  origin?: string;
   busy: boolean;
   publish?: string;
   save: (settings: AccessSettings) => void;
   cancel?: () => void;
 }) {
+  const [preview, setPreview] = useState<LinkPreview>();
+  const [locked, setLocked] = useState(false);
   const [remove, setRemove] = useState(false);
   const [error, setError] = useState('');
   const [review, setReview] = useState<AccessSettings>();
@@ -56,7 +63,8 @@ export function AccessForm({
       return;
     }
     setError('');
-    const settings = { password, expiresAt };
+    if (!password && incomplete(preview)) return;
+    const settings = { password, expiresAt, preview: password ? undefined : preview };
     if (current || publish) setReview(settings);
     else save(settings);
   }
@@ -78,6 +86,10 @@ export function AccessForm({
               <input
                 type="password"
                 name="password"
+                onChange={(e) => {
+                  setLocked(!!e.target.value);
+                  if (e.target.value) setPreview(undefined);
+                }}
                 placeholder="At least 8 characters"
                 minLength={8}
                 maxLength={256}
@@ -90,13 +102,22 @@ export function AccessForm({
             <input type="datetime-local" name="expiresAt" defaultValue={initial} />
             {current?.expiresAt && <small>Clear the date to remove the expiration.</small>}
           </label>
+          {artifact && !review && (
+            <PreviewFields
+              artifact={artifact}
+              origin={origin}
+              locked={locked}
+              preview={preview}
+              change={setPreview}
+            />
+          )}
           <div className="row">
             {cancel && (
               <button type="button" className="btn" disabled={busy} onClick={cancel}>
                 Cancel
               </button>
             )}
-            <button disabled={busy} className="btn primary">
+            <button disabled={busy || incomplete(preview)} className="btn primary">
               {current ? 'Review access' : publish ? 'Publish revision' : 'Create link'}
             </button>
           </div>
@@ -104,6 +125,7 @@ export function AccessForm({
       </div>
       {review && (
         <div className="form-stack">
+          {review.preview && <LinkCard preview={review.preview} origin={origin} />}
           <strong>{publish || 'Change access to the same link and revision?'}</strong>
           <small className="quiet">
             {describeAccess({

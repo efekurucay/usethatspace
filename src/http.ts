@@ -17,6 +17,7 @@ import {
   responseProof,
 } from './response-routes.js';
 import { routePublication } from './publication.js';
+import { previewSchema, previewHead } from './link-preview.js';
 import { accessTag, changeAccess, changePassword, newAccess } from './shares.js';
 import { tools } from './tools.js';
 import { frame, framePolicy } from './frame.js';
@@ -60,11 +61,12 @@ const mime: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
   '.txt': 'text/plain',
 };
-async function ui(res: ServerResponse, path: string, asset?: Config['asset']) {
+async function ui(res: ServerResponse, path: string, asset?: Config['asset'], head?: string) {
   const page = /^\/(?:s|a\/[\w-]+)?$/.test(path);
-  if (!page && !/^\/(?:assets\/[\w.-]+|licenses\.txt|mark\.svg)$/.test(path)) throw notFound();
+  if (!page && !/^\/(?:assets\/[\w.-]+|licenses\.txt|mark\.svg|social\.jpg)$/.test(path)) throw notFound();
   const file = page ? '/index.html' : path;
   const type = mime[extname(file)];
   if (!type) throw notFound();
@@ -76,7 +78,7 @@ async function ui(res: ServerResponse, path: string, asset?: Config['asset']) {
   res.setHeader('Content-Type', type);
   if (!page && file.startsWith('/assets/'))
     res.setHeader('Cache-Control', 'public,max-age=31536000,immutable');
-  res.end(data);
+  res.end(head ? data.toString().replace('<title>Use That Space</title>', () => head) : data);
 }
 
 function headers(res: ServerResponse) {
@@ -97,13 +99,14 @@ const listQuery = querySchema.extend({
   offset: z.coerce.number().int().nonnegative().optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
 });
-const shareSchema = z.strictObject({ rev: revision, ...newAccess });
+const shareSchema = z.strictObject({ rev: revision, preview: previewSchema, ...newAccess });
 const editShare = z.union([
-  z.strictObject({ rev: revision, expectedTag: accessTag }),
+  z.strictObject({ rev: revision, preview: previewSchema, expectedTag: accessTag }),
   z.strictObject(changeAccess),
 ]);
 const viewSchema = z.strictObject({
   token: z.string().min(1).max(128),
+  shareId: z.string().uuid().optional(),
   password: z.string().max(256).optional(),
 });
 
@@ -178,6 +181,19 @@ export function application(store: Service, config: Config) {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         return res.end(frame);
       }
+      if (!local && (method === 'GET' || method === 'HEAD')) {
+        const link = /^\/s\/([a-f0-9-]{36})(\/cover\.jpg)?$/.exec(path);
+        if (link || path === '/s') {
+          const preview = link ? await store.preview(link[1], !!link[2]) : null;
+          if (link?.[2]) {
+            if (!preview) throw notFound();
+            res.setHeader('Content-Type', 'image/jpeg');
+            return res.end(Buffer.from(preview.image, 'base64'));
+          }
+          return await ui(res, '/s', config.asset, previewHead(origin, path, preview));
+        }
+        if (path === '/social.jpg') return await ui(res, path, config.asset);
+      }
       if (!path.startsWith('/api/')) {
         if (method !== 'GET') throw notFound();
         return await ui(res, path, config.asset);
@@ -187,7 +203,15 @@ export function application(store: Service, config: Config) {
         if (method !== 'GET' && req.headers.origin !== origin)
           throw new Problem(403, 'Missing desktop origin');
         if (path === '/api/desktop' || path.startsWith('/api/desktop/'))
-          return json(await local(path, method ?? '', method === 'GET' ? null : await body(req, 4096)));
+          return json(
+            await local(
+              path,
+              method ?? '',
+              method === 'GET'
+                ? null
+                : await body(req, path === '/api/desktop/publication' ? 540 * 1024 : 4096),
+            ),
+          );
         if (!path.startsWith('/api/artifacts') && path !== '/api/import') throw notFound();
       }
       const cookie = req.headers.cookie;
@@ -225,6 +249,7 @@ export function application(store: Service, config: Config) {
         const input = viewSchema.parse(await body(req, 4096));
         const hash = digest(input.token);
         let grant = await store.grant(hash);
+        if (input.shareId && input.shareId !== grant.id) throw notFound();
         if (grant.passwordHash) {
           if (!input.password) throw new Problem(401, 'Password required');
           const until = await sessions.attempt('view:' + hash);
@@ -258,6 +283,7 @@ export function application(store: Service, config: Config) {
       const publication = path.match(/^\/api\/publications\/([a-f0-9]{64})$/);
       if (!local && publication) {
         const input = method === 'GET' ? null : await body(req);
+        res.setHeader('X-Space-Link-Preview', '1');
         return json(await routePublication(store, publication[1], method ?? '', input));
       }
       if (method === 'POST' && path === '/api/logout') {
@@ -351,15 +377,16 @@ export function application(store: Service, config: Config) {
       if (action === 'shares' && !local) {
         if (!item && method === 'GET') return json(await store.shares(id));
         if (!item && method === 'POST') {
-          const { rev, password, expiresAt } = shareSchema.parse(await body(req));
+          const { rev, password, expiresAt, preview } = shareSchema.parse(await body(req, 540 * 1024));
           const token = secret();
           const hash = password ? await passwordHash(password) : null;
-          const share = await store.share(id, rev, digest(token), hash, expiresAt ?? null);
+          const share = await store.share(id, rev, digest(token), hash, expiresAt ?? null, preview);
           return json({ ...share, token }, 201);
         }
         if (item && method === 'PATCH') {
-          const command = editShare.parse(await body(req, 4096));
-          if ('rev' in command) return json(await store.repin(id, item, command.rev, command.expectedTag));
+          const command = editShare.parse(await body(req, 540 * 1024));
+          if ('rev' in command)
+            return json(await store.repin(id, item, command.rev, command.expectedTag, command.preview));
           const hash = await changePassword(command.password);
           return json(await store.protect(id, item, command.expectedTag, hash, command.expiresAt));
         }

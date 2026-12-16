@@ -5,7 +5,7 @@ import { useApiAccess } from './ApiAccess.js';
 
 type Props = { artifact: Artifact; capabilities: boolean };
 
-function Frame({ artifact, capabilities }: Props) {
+export function Frame({ artifact, capabilities, onCover }: Props & { onCover?: (jpeg: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const { request: apiRequest, dialog } = useApiAccess();
   const ask = useRef<((allow: boolean) => void) | undefined>(undefined);
@@ -59,6 +59,13 @@ function Frame({ artifact, capabilities }: Props) {
       const peer = event.ports[0];
       port = peer;
       peer.onmessage = async ({ data }) => {
+        if (onCover && !signal.aborted && typeof data?.cover === 'string') {
+          peer.close();
+          onCover(
+            data.cover.length <= 512 * 1024 && /^\/9j\/[A-Za-z0-9+/]+=*$/.test(data.cover) ? data.cover : '',
+          );
+          return;
+        }
         if (!Number.isSafeInteger(data?.id) || signal.aborted) return;
         try {
           const result = await operate(data.op, data.input);
@@ -76,7 +83,7 @@ function Frame({ artifact, capabilities }: Props) {
         const bundle = /\.[jt]sx$/i.test(artifact.entry)
           ? await (await import('./bundle.js')).preparePreview(artifact, signal)
           : { entry: artifact.entry, files: artifact.files };
-        if (!signal.aborted) peer.postMessage({ ...bundle, capabilities });
+        if (!signal.aborted) peer.postMessage({ ...bundle, capabilities, cover: !!onCover });
       } catch (e) {
         if (!signal.aborted) setError(reason(e));
       }
@@ -89,7 +96,7 @@ function Frame({ artifact, capabilities }: Props) {
       port?.close();
       window.removeEventListener('message', receive);
     };
-  }, [artifact, capabilities, apiRequest]);
+  }, [artifact, capabilities, apiRequest, onCover]);
   if (error) return <Notice message={error} />;
   return (
     <>

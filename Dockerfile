@@ -5,6 +5,7 @@ RUN npm ci
 COPY tsconfig*.json NOTICE ./
 COPY src ./src
 COPY web ./web
+COPY docs/assets/social.jpg ./docs/assets/social.jpg
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-bookworm-slim

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { ArrowUpRight, File, Globe, Upload } from 'lucide-react';
-import { Problem, type Artifact, type Publication } from '../src/model.js';
+import { Problem, type Artifact, type LinkPreview, type Publication } from '../src/model.js';
 import { hasForm, supportsResponses } from '../src/responses.js';
 import { ResponseControls } from './Responses.js';
 import { openServer, Servers, useDesktop } from './Desktop.js';
 import { Copy, Modal, Notice, reason, request } from './ui.js';
+import { incomplete, PreviewFields } from './LinkPreview.js';
 import { AccessForm, describeAccess, type AccessSettings } from './LinkAccess.js';
 
 type Result = { publication: Publication | null; url?: string; cacheError?: boolean };
@@ -17,6 +18,7 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
   );
   const [connecting, setConnecting] = useState(false);
   const [result, setResult] = useState<Result>();
+  const [preview, setPreview] = useState<LinkPreview>();
   const [confirm, setConfirm] = useState<Action>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -49,6 +51,7 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
               expectedTag: current?.accessTag,
             }
           : {}),
+        ...(action === 'publish' && current ? { preview } : {}),
         ...settings,
         ...(action === 'publish' ? { sourceRev: artifact.rev } : {}),
       });
@@ -75,6 +78,7 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
       else setError(reason(e));
     } finally {
       setConfirm(undefined);
+      setPreview(undefined);
       setBusy(false);
     }
   }
@@ -109,6 +113,7 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
                 value={target}
                 onChange={(e) => {
                   setOrigin(e.target.value);
+                  setPreview(undefined);
                   setResult(undefined);
                   setConfirm(undefined);
                   setError('');
@@ -213,6 +218,8 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
                     {!current ? (
                       <AccessForm
                         busy={busy}
+                        artifact={artifact}
+                        origin={target}
                         publish={'Publish r' + artifact.rev + ' to ' + target + '?'}
                         save={(settings) => run('publish', settings)}
                       />
@@ -242,13 +249,29 @@ export function Publish({ artifact, close }: { artifact: Artifact; close: () => 
                               : 'A new revision closes collection. Review the form to start a new round.'}
                           </small>
                         )}
+                        {confirm === 'publish' && (
+                          <PreviewFields
+                            artifact={artifact}
+                            origin={target}
+                            locked={current.protected}
+                            preview={preview}
+                            change={setPreview}
+                          />
+                        )}
                         <div className="row">
-                          <button className="btn" disabled={busy} onClick={() => setConfirm(undefined)}>
+                          <button
+                            className="btn"
+                            disabled={busy}
+                            onClick={() => {
+                              setConfirm(undefined);
+                              setPreview(undefined);
+                            }}
+                          >
                             Cancel
                           </button>
                           <button
                             className={'btn ' + (confirm === 'revoke' ? 'danger' : 'primary')}
-                            disabled={busy}
+                            disabled={busy || incomplete(preview)}
                             onClick={() => run(confirm)}
                           >
                             {confirm === 'revoke' ? 'Confirm revoke' : 'Confirm update'}

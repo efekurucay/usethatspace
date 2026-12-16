@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { digest, secret } from './access.js';
 import { Problem, type Service } from './model.js';
+import { previewSchema } from './link-preview.js';
 import { accessTag, changeAccess, changePassword, newAccess } from './shares.js';
 import { draftSchema, revision } from './validate.js';
 
@@ -11,7 +12,7 @@ const target = z.strictObject({
 });
 const snapshot = draftSchema
   .pick({ title: true, kind: true, entry: true, files: true })
-  .extend({ sourceRev: revision });
+  .extend({ sourceRev: revision, preview: previewSchema });
 const publish = snapshot.extend({ expected: z.literal(0), ...newAccess });
 const write = z.union([publish, snapshot.extend(target.shape)]);
 

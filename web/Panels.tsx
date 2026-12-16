@@ -1,7 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, CircleCheck, LockKeyhole, RefreshCw, RotateCcw, Send, ShieldCheck, X } from 'lucide-react';
-import { Problem, type Artifact, type Comment, type Note, type Revision, type Share } from '../src/model.js';
+import {
+  Problem,
+  type Artifact,
+  type LinkPreview,
+  type Comment,
+  type Note,
+  type Revision,
+  type Share,
+} from '../src/model.js';
 import { Age, Copy, dateText, Modal, Notice, reason, request, root } from './ui.js';
+import { incomplete, PreviewFields } from './LinkPreview.js';
 import { AccessForm, describeAccess, type AccessSettings } from './LinkAccess.js';
 import { hasForm, supportsResponses } from '../src/responses.js';
 import { ResponseControls } from './Responses.js';
@@ -439,6 +448,7 @@ export function Sharing({ artifact }: { artifact: Artifact }) {
   const [busy, setBusy] = useState(true);
   const [epoch, setEpoch] = useState(0);
   const [pending, setPending] = useState('');
+  const [preview, setPreview] = useState<LinkPreview>();
   const count = Object.keys(artifact.files).length;
   useEffect(() => {
     let cancelled = false;
@@ -466,11 +476,11 @@ export function Sharing({ artifact }: { artifact: Artifact }) {
           rev: artifact.rev,
           ...access,
         });
-        setLink({ id: created.id, value: location.origin + '/s#' + created.token });
+        setLink({ id: created.id, value: location.origin + '/s/' + created.id + '#' + created.token });
       } else {
         await request(url + '/' + share.id, revoke ? 'DELETE' : 'PATCH', {
           expectedTag: share.accessTag,
-          ...(revoke ? {} : (access ?? { rev: artifact.rev })),
+          ...(revoke ? {} : (access ?? { rev: artifact.rev, preview })),
         });
         if (revoke && link?.id === share.id) setLink(undefined);
       }
@@ -487,8 +497,10 @@ export function Sharing({ artifact }: { artifact: Artifact }) {
 
   function edit(share: Share, operation: 'PATCH' | 'DELETE') {
     const confirmId = operation + share.id;
-    if (pending !== confirmId) setPending(confirmId);
-    else void change(share, undefined, operation === 'DELETE');
+    if (pending !== confirmId) {
+      setPreview(undefined);
+      setPending(confirmId);
+    } else void change(share, undefined, operation === 'DELETE');
   }
 
   return (
@@ -526,8 +538,9 @@ export function Sharing({ artifact }: { artifact: Artifact }) {
           </div>
         </div>
       ) : (
-        !pending.startsWith('access') && (
-          <AccessForm busy={busy} save={(settings) => change(undefined, settings)} />
+        !pending.startsWith('access') &&
+        !pending.startsWith('PATCH') && (
+          <AccessForm artifact={artifact} busy={busy} save={(settings) => change(undefined, settings)} />
         )
       )}
       {shares.length > 0 && (
@@ -555,6 +568,15 @@ export function Sharing({ artifact }: { artifact: Artifact }) {
                 {supportsResponses(artifact) && pending === 'PATCH' + share.id && (
                   <small>Changing revisions closes collection. Review the new form before reopening.</small>
                 )}
+                {pending === 'PATCH' + share.id && (
+                  <PreviewFields
+                    artifact={artifact}
+                    origin={location.origin}
+                    locked={share.protected}
+                    preview={preview}
+                    change={setPreview}
+                  />
+                )}
                 {pending === 'access' + share.id ? (
                   <AccessForm
                     current={share}
@@ -572,7 +594,11 @@ export function Sharing({ artifact }: { artifact: Artifact }) {
                       Edit access
                     </button>
                     {artifact.rev !== share.rev && !expired && (
-                      <button className="btn small" disabled={busy} onClick={() => edit(share, 'PATCH')}>
+                      <button
+                        className="btn small"
+                        disabled={busy || (pending === 'PATCH' + share.id && incomplete(preview))}
+                        onClick={() => edit(share, 'PATCH')}
+                      >
                         <RefreshCw size={13} />
                         {pending === 'PATCH' + share.id ? 'Confirm update' : 'Update to r' + artifact.rev}
                       </button>

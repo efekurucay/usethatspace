@@ -162,7 +162,11 @@ function Public() {
     setBusy(true);
     setError('');
     try {
-      const data = await request<Artifact>('/api/view', 'POST', { token: location.hash.slice(1), password });
+      const data = await request<Artifact>('/api/view', 'POST', {
+        token: location.hash.slice(1),
+        shareId: location.pathname.split('/')[2],
+        password,
+      });
       setArtifact(data);
       document.title = data.title + ' · Use That Space';
     } catch (e) {
@@ -201,4 +205,6 @@ function Public() {
   return <Loading />;
 }
 
-createRoot(document.getElementById('root')!).render(location.pathname === '/s' ? <Public /> : <Owner />);
+createRoot(document.getElementById('root')!).render(
+  location.pathname === '/s' || location.pathname.startsWith('/s/') ? <Public /> : <Owner />,
+);

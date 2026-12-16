@@ -8,7 +8,7 @@ One owner manages a library of private artifacts. An agent can continue an artif
 | ------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
 | `/`          | The owner signs in and browses metadata.                                                   | [Owner and Gate](../../web/main.tsx), [Library](../../web/Library.tsx)                           |
 | `/a/{id}`    | The owner inspects, edits, duplicates or exports a bundle. Signing in keeps the target ID. | [Studio and Workspace](../../web/Studio.tsx), [Source](../../web/Source.tsx)                     |
-| `/s#{token}` | A visitor views a revision and can answer an enabled [form](responses.md).                | [Public](../../web/main.tsx), [Viewer](../../web/Studio.tsx), [HTTP handlers](../../src/http.ts) |
+| `/s/{shareId}#{token}` or `/s#{token}` | A visitor views a revision and can answer an enabled [form](responses.md).                | [Public](../../web/main.tsx), [Viewer](../../web/Studio.tsx), [HTTP handlers](../../src/http.ts) |
 
 ### Find and create
 
@@ -29,6 +29,12 @@ Open **History** to inspect a saved revision. **Compare with current** [compares
 **Name checkpoint** attaches a private label of up to 80 characters to a selected revision. Renaming and removal require the expected label. If another edit wins, reload the label before retrying. These actions leave artifact contents, revision numbers and links untouched.
 
 **Share** opens a review dialog with the precise revision and a list of included paths. **Create link** grants read access to all files at that revision. Optional password and local expiration settings apply to this link. The raw link is displayed once. Copy it before leaving. Choose **Edit access** to add, change or remove a password or expiration. Review the settings before **Confirm access**. This keeps the URL and revision intact. Extending an expired link restores access for people who retained the URL and any required password. Updating a link to the current revision preserves these settings. [Responses](responses.md) are opt-in for each link and revision. Both revision updates and revocations require confirmation. A concurrent change invalidates the reviewed [link guard](publication.md).
+
+### Link previews
+
+Choose **Customize link preview** in Share or Publish to make a card public. Review the suggested title and first 300 characters of the summary. Replace private text. [The editor](../../web/LinkPreview.tsx) captures the saved revision locally at 1200 × 630. For HTML, a separate sandbox renders without app services. Fonts, animation and complex layouts may differ from the live view. Use **Capture again** or **Upload cover** to supply a JPEG, PNG or WebP up to 10 MiB. The card shows the center crop sent to the server. Confirm only after checking it.
+
+Each revision update needs a fresh choice. Leaving the option off gives a generic card. Password protection removes the custom card. To give a fragment-only link a custom preview, create a fresh link. Messaging apps may retain cached text or images. See [reader access](security.md#readers) and the [browser checks](../../e2e/link-access.spec.ts).
 
 ## Invariants and failures
 

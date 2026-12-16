@@ -65,6 +65,11 @@ export interface InboxItem extends Comment {
   title: string;
 }
 export type Note = Pick<Comment, 'text' | 'anchor' | 'agent' | 'parentId'>;
+export interface LinkPreview {
+  title: string;
+  description: string;
+  image: string;
+}
 export interface LinkAccess {
   accessTag: string;
   expiresAt: string | null;
@@ -89,7 +94,10 @@ export interface PublicationTarget {
   expectedShareId: string;
   expectedTag: string;
 }
-export type PublicationWrite = Pick<Draft, 'title' | 'entry' | 'files' | 'kind'> & { sourceRev: number } & (
+export type PublicationWrite = Pick<Draft, 'title' | 'entry' | 'files' | 'kind'> & {
+  sourceRev: number;
+  preview?: LinkPreview;
+} & (
     | PublicationTarget
     | { expected: 0; tokenHash: string; passwordHash: string | null; expiresAt: string | null }
   );
@@ -139,12 +147,14 @@ export interface Library {
   publish(key: string, input: PublicationWrite): Publication;
   unpublish(key: string, target: PublicationTarget): void;
   shares(id: string): Share[];
+  preview(shareId: string, image: boolean): LinkPreview | null;
   share(
     id: string,
     rev: number,
     tokenHash: string,
     passwordHash: string | null,
     expiresAt: string | null,
+    preview?: LinkPreview,
   ): Share;
   grant(tokenHash: string): Grant;
   protect(
@@ -154,6 +164,6 @@ export interface Library {
     passwordHash: string | null | undefined,
     expiresAt: string | null,
   ): Share;
-  repin(id: string, shareId: string, rev: number, expectedTag: string): Share;
+  repin(id: string, shareId: string, rev: number, expectedTag: string, preview?: LinkPreview): Share;
   revoke(id: string, shareId: string, expectedTag: string): void;
 }

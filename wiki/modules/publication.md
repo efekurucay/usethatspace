@@ -2,7 +2,7 @@
 
 ## Contract
 
-An owner selects a saved local revision and a trusted server. Publishing sends the title, kind, entry path, every file of that revision and its local revision number to the server. Review the entire bundle before sending it. A hidden layer or unused file can contain private data. The server stores an independent artifact in the **Published** space with a fresh UUID, owner attribution, empty summary and empty source list. The local space, comments, checkpoints, history, flags and agent identity stay on the device.
+An owner selects a saved local revision and a trusted server. Publishing sends any explicitly approved [link preview](workspace.md#link-previews), the title, kind, entry path, every file of that revision and its local revision number to the server. Review the entire bundle before sending it. A hidden layer or unused file can contain private data. The server stores an independent artifact in the **Published** space with a fresh UUID, owner attribution, empty summary and empty source list. The local space, comments, checkpoints, history, flags and agent identity stay on the device.
 
 ## Publication badges
 
@@ -19,6 +19,8 @@ The [HTTP handler](../../src/http.ts) authenticates the hosted owner. [routePubl
 | DELETE | Reviewed link guard | Revokes only that link and removes its mapping |
 
 POST to the publication's `/responses` subpath to inspect or manage [responses](responses.md). Repinning closes the previous round. Revocation removes the associated rounds and ballots.
+
+Both PUT operations accept an optional `preview` with a title, description and base64 JPEG. A server supporting preview routes sets `X-Space-Link-Preview: 1` so the desktop host can construct `/s/{shareId}#{token}`. Without this header the host returns a fragment-only link. Upgrade the server before sending a custom card. Only the card is public without a token.
 
 The link grants read access to all bundled files. A password and expiration are optional. Only the creation response contains the raw token. The server stores its digest and a salted hash of any password. A share password travels to the selected server, so choose a separate password for each link. See [trust boundaries](security.md) for the reader flow.
 

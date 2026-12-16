@@ -34,6 +34,9 @@ async function prepareDatabase(db: D1Database) {
   const responses = ['response_rounds', 'responses', 'close_response_round'];
   const additions = responses.every((name) => !names.has(name)) ? responses : [];
   if (!names.has('bundle_chunks')) additions.push('bundle_chunks');
+  for (const name of ['link_previews', 'clear_link_preview']) {
+    if (!names.has(name)) additions.push(name);
+  }
   const pending: D1PreparedStatement[] = [];
   for (const ddl of definitions) {
     const definition = /(TABLE|TRIGGER) IF NOT EXISTS (\w+)/.exec(ddl);

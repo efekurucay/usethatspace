@@ -7,6 +7,7 @@ import {
   type Draft,
   type Grant,
   type Info,
+  type LinkPreview,
   type Note,
   type Patch,
   type PublicationTarget,
@@ -37,6 +38,7 @@ import {
   voteStatus,
 } from '../src/response-store.js';
 import type { Settings, Vote } from '../src/responses.js';
+import { previewQuery, previewInsert } from '../src/link-preview.js';
 import { asShare, checkExpiration } from '../src/shares.js';
 import { validateDraft } from '../src/validate.js';
 
@@ -325,16 +327,28 @@ export class CloudStore implements Service {
       expiresAt,
     );
   }
+  async preview(shareId: string, image: boolean) {
+    return this.sql(previewQuery(image), shareId, Date.now()).first<LinkPreview>();
+  }
+  private previewWrites(id: string, rev: number, preview?: LinkPreview) {
+    return preview
+      ? [this.sql(previewInsert, id, rev, preview.title, preview.description, preview.image)]
+      : [];
+  }
   async share(
     id: string,
     rev: number,
     tokenHash: string,
     passwordHash: string | null,
     expiresAt: string | null,
+    preview?: LinkPreview,
   ) {
     await this.revision(id, rev);
     const shareId = randomUUID();
-    await this.grantInsert(id, rev, shareId, tokenHash, passwordHash, expiresAt).run();
+    await this.db.batch([
+      this.grantInsert(id, rev, shareId, tokenHash, passwordHash, expiresAt),
+      ...this.previewWrites(shareId, rev, passwordHash ? undefined : preview),
+    ]);
     return asShare({ id: shareId, rev, passwordHash, expiresAt });
   }
   async grant(tokenHash: string) {
@@ -372,14 +386,25 @@ export class CloudStore implements Service {
     if (!next) throw conflict();
     return asShare(next);
   }
-  async repin(id: string, shareId: string, rev: number, tag: string) {
+  async repin(id: string, shareId: string, rev: number, tag: string, preview?: LinkPreview) {
     const row = await this.reviewed(id, shareId, tag);
     await this.revision(id, rev);
-    const next = await this.sql(
-      'UPDATE shares SET rev=? WHERE ' + reviewed + ' RETURNING *',
-      rev,
-      ...values(row),
-    ).first();
+    const writes = [];
+    // Guard the card with the same observed grant as the revision update.
+    if (preview && !row.passwordHash)
+      writes.push(
+        this.sql(
+          'INSERT OR REPLACE INTO link_previews(shareId,rev,title,description,image) SELECT id,?,?,?,? FROM shares WHERE ' +
+            reviewed,
+          rev,
+          preview.title,
+          preview.description,
+          preview.image,
+          ...values(row),
+        ),
+      );
+    writes.push(this.sql('UPDATE shares SET rev=? WHERE ' + reviewed + ' RETURNING *', rev, ...values(row)));
+    const next = (await this.db.batch<Row>(writes)).at(-1)!.results[0];
     if (!next) throw conflict();
     return asShare(next);
   }
@@ -422,6 +447,7 @@ export class CloudStore implements Service {
       const { tokenHash, passwordHash, expiresAt } = input;
       await this.append(copy, undefined, [
         this.grantInsert(copy.id, copy.rev, shareId, tokenHash, passwordHash, expiresAt),
+        ...this.previewWrites(shareId, copy.rev, passwordHash ? undefined : input.preview),
         this.sql(
           'INSERT INTO publications(key,shareId,publishedRev,sourceRev) VALUES(?,?,?,?)',
           key,
@@ -442,6 +468,11 @@ export class CloudStore implements Service {
         base,
         [
           this.sql('UPDATE shares SET rev=? WHERE id=?', copy.rev, current.id),
+          ...this.previewWrites(
+            String(current.id),
+            copy.rev,
+            current.passwordHash ? undefined : input.preview,
+          ),
           this.sql(
             'UPDATE publications SET publishedRev=?,sourceRev=? WHERE key=?',
             copy.rev,

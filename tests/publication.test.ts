@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { unlinkSync } from 'node:fs';
+import { readFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -211,4 +211,54 @@ test('publication access changes keep the exact snapshot and prevent stale updat
   assert.equal(store.history(fresh.artifactId).length, 2);
   await assert.rejects(() => request('PUT', { ...draft, ...target(changed) }), statusCode(409));
   assert.deepEqual(await request('DELETE', target(fresh)), { ok: true });
+});
+
+test('public cards follow reviewed revisions, expire independently and never appear on protected links', async (t) => {
+  const { store, request } = setup(t);
+  const image = readFileSync(new URL('../docs/assets/social.jpg', import.meta.url)).toString('base64');
+  const preview = { title: 'Public title', description: 'For readers', image };
+  for (const invalid of [
+    { image: 'https://example.org/cover' },
+    { image: 'x'.repeat(524289) },
+    { title: ' ' },
+    { description: 'x'.repeat(301) },
+  ])
+    await assert.rejects(request('PUT', { ...draft, preview: { ...preview, ...invalid } }), ZodError);
+  const created = (await request('PUT', { ...draft, preview })) as Publication;
+  const id = created.shareId;
+  assert.deepEqual({ ...store.preview(id, true) }, preview);
+  assert.equal(store.preview(id, false)?.image, '');
+  const next = (await request('PUT', {
+    ...draft,
+    ...target(created),
+    sourceRev: 6,
+    preview: { ...preview, title: 'Second' },
+  })) as Publication;
+  await assert.rejects(request('PUT', { ...draft, ...target(created), preview }), statusCode(409));
+  assert.equal(store.preview(id, false)?.title, 'Second');
+  const guarded = (await request('PATCH', {
+    ...target(next),
+    password: 'Protect grant',
+    expiresAt: null,
+  })) as Publication;
+  assert.equal(store.preview(id, true), null);
+  await request('PATCH', { ...target(guarded), password: null, expiresAt: null });
+  assert.equal(store.preview(id, true), null);
+  const item = store.get(created.artifactId);
+  const link = store.share(
+    item.id,
+    1,
+    digest('test reader'),
+    null,
+    new Date(Date.now() + 60000).toISOString(),
+    preview,
+  );
+  assert.equal(store.preview(link.id, false)?.title, preview.title);
+  const updated = store.repin(item.id, link.id, 2, link.accessTag);
+  assert.equal(store.preview(link.id, true), null);
+  store.repin(item.id, link.id, 1, updated.accessTag, preview);
+  assert.equal(store.preview(link.id, true)?.image, image);
+  const later = Date.now() + 120000;
+  t.mock.method(Date, 'now', () => later);
+  assert.equal(store.preview(link.id, true), null);
 });

@@ -331,3 +331,37 @@ test('desktop reviews saved files and asks before sending, updating or revoking 
     expectedTag: 'revision-2',
   });
 });
+
+test('desktop previews a custom upload locally and only sends the approved card on confirmation', async ({
+  page,
+}) => {
+  const { settings, id } = await desktop(page);
+  settings.servers.push(site);
+  const calls: Record<string, unknown>[] = [];
+  await page.route('**/api/desktop/publication', (route) => {
+    calls.push(route.request().postDataJSON());
+    return route.fulfill({ json: { publication: null } });
+  });
+  await page.goto('/a/' + id);
+  await button(page, 'Publish').click();
+  await button(page, 'Check server').click();
+  await page.getByLabel('Customize link preview').check();
+  const cover = page.getByRole('img', { name: 'Link cover' });
+  await expect(cover).toBeVisible();
+  const initial = await cover.getAttribute('src');
+  await page.getByLabel('Preview description').fill('Public summary');
+  await page.getByLabel('Upload cover').setInputFiles('docs/assets/social.jpg');
+  await expect(cover).toBeVisible();
+  await expect(cover).not.toHaveAttribute('src', initial!);
+  const upload = await cover.getAttribute('src');
+  await button(page, 'Publish revision').click();
+  await expect(cover).toBeVisible();
+  expect(calls).toHaveLength(1);
+  await button(page, 'Confirm publish').click();
+  await expect.poll(() => calls.length).toBe(2);
+  expect(calls[1].preview).toEqual({
+    title: 'Desktop example',
+    description: 'Public summary',
+    image: upload!.split(',')[1],
+  });
+});

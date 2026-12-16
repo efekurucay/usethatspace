@@ -7,6 +7,7 @@ import { type Library, Problem } from './model.js';
 import { reportSchema, slots } from './responses.js';
 import { responseCommand } from './response-routes.js';
 import { revision } from './validate.js';
+import { previewSchema } from './link-preview.js';
 import { accessTag, changeAccess, checkExpiration, newAccess } from './shares.js';
 
 const server = z
@@ -50,8 +51,14 @@ const transfer = z.union([
   }),
   action.extend({ action: z.literal('revoke'), ...guard }),
   action.extend({ action: z.literal('protect'), ...guard, ...changeAccess }),
-  action.extend({ action: z.literal('publish'), sourceRev: revision, expected: z.literal(0), ...newAccess }),
-  action.extend({ action: z.literal('publish'), sourceRev: revision, ...guard }),
+  action.extend({
+    action: z.literal('publish'),
+    sourceRev: revision,
+    preview: previewSchema,
+    expected: z.literal(0),
+    ...newAccess,
+  }),
+  action.extend({ action: z.literal('publish'), sourceRev: revision, preview: previewSchema, ...guard }),
 ]);
 
 const published = z.strictObject({
@@ -201,7 +208,15 @@ export function desktopRoutes(store: Library, directory: string, host: DesktopHo
         const { token, ...publication } = published
           .extend({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
           .parse(result);
-        return record(origin, id, publication, origin + '/s#' + token);
+        return record(
+          origin,
+          id,
+          publication,
+          origin +
+            (response.headers.has('X-Space-Link-Preview') ? '/s/' + publication.shareId : '/s') +
+            '#' +
+            token,
+        );
       }
       return record(origin, id, (action === 'inspect' ? published.nullable() : published).parse(result));
     } catch (e) {

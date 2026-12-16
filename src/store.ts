@@ -2,6 +2,7 @@ import { asData, dataConflict, encodeData } from './app-data.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { Problem } from './model.js';
+import { previewQuery, previewInsert } from './link-preview.js';
 import { asShare, checkExpiration } from './shares.js';
 import type {
   Artifact,
@@ -11,6 +12,7 @@ import type {
   InboxItem,
   Info,
   Library,
+  LinkPreview,
   Note,
   Patch,
   Publication,
@@ -112,6 +114,17 @@ const schema = `
     FOREIGN KEY (artifactId, rev) REFERENCES revisions(artifactId, rev)
   ) STRICT;
   CREATE INDEX IF NOT EXISTS shares_by_artifact ON shares(artifactId);
+  CREATE TABLE IF NOT EXISTS link_previews (
+    shareId TEXT PRIMARY KEY REFERENCES shares(id) ON DELETE CASCADE,
+    rev INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    image TEXT NOT NULL
+  ) STRICT;
+  CREATE TRIGGER IF NOT EXISTS clear_link_preview AFTER UPDATE OF rev, passwordHash ON shares
+  BEGIN
+    DELETE FROM link_previews WHERE shareId=NEW.id AND (rev<>NEW.rev OR NEW.passwordHash IS NOT NULL);
+  END;
   CREATE TABLE IF NOT EXISTS response_rounds (
     shareId TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
     rev INTEGER NOT NULL,
@@ -444,7 +457,14 @@ export class Store implements Library {
       if ('tokenHash' in input) {
         if (current) throw new Problem(409, 'This artifact is already published. Refresh its publication.');
         const copy = this.snapshot(draft, 'owner');
-        const grant = this.share(copy.id, copy.rev, input.tokenHash, input.passwordHash, input.expiresAt);
+        const grant = this.insertShare(
+          copy.id,
+          copy.rev,
+          input.tokenHash,
+          input.passwordHash,
+          input.expiresAt,
+          input.preview,
+        );
         this.db
           .prepare('INSERT INTO publications (key,shareId,publishedRev,sourceRev) VALUES (?, ?, ?, ?)')
           .run(key, grant.id, copy.rev, sourceRev);
@@ -468,6 +488,7 @@ export class Store implements Library {
         throw new Problem(409, 'The link was repinned on the server. Review it before publishing again.');
       const copy = this.snapshot(draft, 'owner', base);
       this.db.prepare('UPDATE shares SET rev = ? WHERE id = ?').run(copy.rev, current.shareId);
+      if (!current.protected) this.savePreview(current.shareId, copy.rev, input.preview);
       return this.publication(key)!;
     });
   }
@@ -517,12 +538,36 @@ export class Store implements Library {
       .map(asShare);
   }
 
+  preview(shareId: string, image: boolean) {
+    const row = this.db.prepare(previewQuery(image)).get(shareId, Date.now());
+    return row
+      ? { title: String(row.title), description: String(row.description), image: String(row.image) }
+      : null;
+  }
+
+  private savePreview(id: string, rev: number, preview?: LinkPreview) {
+    if (preview)
+      this.db.prepare(previewInsert).run(id, rev, preview.title, preview.description, preview.image);
+  }
+
   share(
     id: string,
     rev: number,
     tokenHash: string,
     passwordHash: string | null,
     expiresAt: string | null,
+    preview?: LinkPreview,
+  ) {
+    return this.write(() => this.insertShare(id, rev, tokenHash, passwordHash, expiresAt, preview));
+  }
+
+  private insertShare(
+    id: string,
+    rev: number,
+    tokenHash: string,
+    passwordHash: string | null,
+    expiresAt: string | null,
+    preview?: LinkPreview,
   ): Share {
     this.info(id, rev);
     checkExpiration(expiresAt);
@@ -532,6 +577,7 @@ export class Store implements Library {
         'INSERT INTO shares (id, artifactId, rev, tokenHash, passwordHash, expiresAt) VALUES (?, ?, ?, ?, ?, ?)',
       )
       .run(shareId, id, rev, tokenHash, passwordHash, expiresAt);
+    if (!passwordHash) this.savePreview(shareId, rev, preview);
     return asShare({ id: shareId, rev, expiresAt, passwordHash });
   }
 
@@ -577,11 +623,12 @@ export class Store implements Library {
     });
   }
 
-  repin(id: string, shareId: string, rev: number, expectedTag: string): Share {
+  repin(id: string, shareId: string, rev: number, expectedTag: string, preview?: LinkPreview): Share {
     return this.write(() => {
       const row = this.reviewedShare(id, shareId, expectedTag);
       this.info(id, rev);
       this.db.prepare('UPDATE shares SET rev = ? WHERE id = ?').run(rev, shareId);
+      if (!row.passwordHash) this.savePreview(shareId, rev, preview);
       return asShare({ ...row, rev });
     });
   }

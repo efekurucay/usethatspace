@@ -47,6 +47,16 @@ export default defineConfig({
   },
   plugins: [
     {
+      name: 'share-cover',
+      buildStart() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'social.jpg',
+          source: readFileSync(new URL('../docs/assets/social.jpg', import.meta.url)),
+        });
+      },
+    },
+    {
       name: 'excalidraw-local-fonts',
       enforce: 'pre',
       transform(code, id) {

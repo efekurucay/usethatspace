@@ -37,7 +37,7 @@ npm run build
 npm exec -- cf deploy --prebuilt --provision --secrets-file /absolute/private/space.env
 ```
 
-4. Check `/healthz` at the configured origin. The first request prepares an empty D1 database using [schema.sql](../../cloudflare/schema.sql) in a transactional batch. A complete existing workspace can add the response tables, close trigger and file chunks table on startup. A partial response schema or missing chunks table for stored D1 bundles returns 503. Verify owner login, a private save, a protected share in another browser, revocation and MCP using the deployed hostname. The MCP endpoint is `/mcp`. A free plan can hit limits before the local test runtime does.
+4. Check `/healthz` at the configured origin. The first request prepares an empty D1 database using [schema.sql](../../cloudflare/schema.sql) in a transactional batch. A complete existing workspace can add the response tables, close trigger, link preview table and cleanup trigger, and file chunks table on startup. A partial response schema or missing chunks table for stored D1 bundles returns 503. Verify owner login, a private save, a protected share in another browser, revocation and MCP using the deployed hostname. The MCP endpoint is `/mcp`. A free plan can hit limits before the local test runtime does.
 
 ## Persistence and recovery
 

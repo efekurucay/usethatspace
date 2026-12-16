@@ -22,6 +22,7 @@ An artifact has a stable UUID, a current revision number and an ordered history.
 | `comments` | Private notes on the selected revision or the head at submission, targeted questions, parent references and resolution state |
 | `publications` | Maps a device publication key to its hosted grant, last published remote revision and submitted source revision. Deleting the grant clears the mapping. |
 | `shares` | Independent grants pinned to a specific artifact and revision |
+| `link_previews` | One optional [public card](workspace.md#link-previews) per share. The image is bounded to 512 KiB of base64 and excluded from metadata queries. The card commits with its grant. A trigger removes it on password protection or a different pinned revision. Revocation cascades. |
 
 An owner can PUT `{label, expected}` to `/api/artifacts/{id}/checkpoints/{rev}` to name a revision. An empty label clears the name. Supply the observed name in `expected` or an empty string when absent. Names allow up to 80 UTF-16 units. The [HTTP handler](../../src/http.ts) validates the input. A stale expectation returns 409. Names never move the head, alter file contents, follow a restore or appear in share responses and ZIP exports.
 

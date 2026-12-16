@@ -166,7 +166,16 @@ async function exercise(t, useBucket) {
   assert.equal((await view(shared.token)).status, 404);
   const publication = '/api/publications/' + 'b'.repeat(64);
   const snap = { sourceRev: 1, title: draft.title, files: draft.files, kind: draft.kind, entry: draft.entry };
-  const published = await json(publication, 'PUT', { ...snap, expected: 0 });
+  const image = readFileSync('../docs/assets/social.jpg').toString('base64');
+  const preview = { title: 'Public card', description: 'Read together', image };
+  const published = await json(publication, 'PUT', { ...snap, preview, expected: 0 });
+  const path = '/s/' + published.shareId;
+  const card = await (await call(path, 'GET', undefined, '')).text();
+  assert.match(card, /property="og:title" content="Public card"/);
+  assert.ok(!card.includes(published.token));
+  const cover = await call(path + '/cover.jpg', 'GET', undefined, '');
+  assert.equal(Buffer.from(await cover.arrayBuffer()).toString('base64'), image);
+  assert.equal((await call('/social.jpg')).status, 200);
   const target = (p) => ({ expectedShareId: p.shareId, expected: p.rev, expectedTag: p.accessTag });
   const changed = await json(publication, 'PUT', {
     ...snap,
@@ -175,6 +184,7 @@ async function exercise(t, useBucket) {
     title: 'Shared',
   });
   assert.equal((await (await view(published.token)).json()).title, 'Shared');
+  assert.equal((await call(path + '/cover.jpg')).status, 404);
   assert.equal((await call(publication, 'DELETE', target(published))).status, 409);
   await json(publication, 'DELETE', target(changed));
   assert.equal((await view(published.token)).status, 404);
@@ -212,12 +222,18 @@ async function exercise(t, useBucket) {
   const edit = await (await respond({ vote: { choices: [1], expected: 1 } })).json();
   assert.deepEqual(edit.results.counts, [1, 1]);
   await json(polls, 'PATCH', { baseRev: 1, title: 'Another round' });
-  const repin = await json(polls + '/shares/' + link.id, 'PATCH', { rev: 2, expectedTag: link.accessTag });
+  const repin = await json(polls + '/shares/' + link.id, 'PATCH', {
+    rev: 2,
+    expectedTag: link.accessTag,
+    preview,
+  });
+  assert.equal((await call('/s/' + link.id + '/cover.jpg')).status, 200);
   assert.equal((await respond({})).status, 403);
   const closed = await json(admin, 'POST', { rev: 1, expectedTag: repin.accessTag });
   assert.equal(closed.results.open, false);
   assert.equal(closed.results.total, 2);
   await json(polls + '/shares/' + link.id, 'DELETE', { expectedTag: repin.accessTag });
+  assert.equal((await call('/s/' + link.id + '/cover.jpg')).status, 404);
   assert.equal(await db.prepare('SELECT * FROM responses WHERE shareId=?').bind(link.id).first(), null);
   const big = 'x'.repeat(2100000);
   const large = await json('/api/artifacts', 'POST', { ...draft, files: { 'index.html': big } });

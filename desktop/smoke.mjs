@@ -171,6 +171,8 @@ async function run(link) {
     await expect(field).toBeVisible();
     const published = new URL(await field.inputValue());
     assert.equal(published.origin, origin);
+    assert.match(published.pathname, /^\/s\/[a-f0-9-]{36}$/);
+    assert.equal((await fetch(origin + published.pathname + '/cover.jpg')).status, 404);
     const reader = (password) =>
       fetch(origin + '/api/view', {
         method: 'POST',
@@ -216,9 +218,17 @@ async function run(link) {
     await button(page, 'Create artifact').click();
     await button(page, 'Publish').click();
     await button(page, 'Check server').click();
+    await page.getByLabel('Customize link preview').check();
+    await page.getByLabel('Preview title').fill('Choose a time');
+    await expect(page.getByRole('img', { name: 'Link cover' })).toBeVisible();
     await button(page, 'Publish revision').click();
     await button(page, 'Confirm publish').click();
-    const token = new URL(await field.inputValue()).hash.slice(1);
+    const pollUrl = new URL(await field.inputValue());
+    const token = pollUrl.hash.slice(1);
+    const pageHtml = await (await fetch(origin + pollUrl.pathname)).text();
+    assert.match(pageHtml, /property="og:title" content="Choose a time"/);
+    assert.ok(!pageHtml.includes(token));
+    assert.equal((await fetch(origin + pollUrl.pathname + '/cover.jpg')).status, 200);
     const submit = async (route, method, data) => {
       const response = await fetch(origin + route, {
         method,

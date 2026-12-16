@@ -57,6 +57,17 @@ CREATE TABLE IF NOT EXISTS shares (
   FOREIGN KEY (artifactId, rev) REFERENCES revisions(artifactId, rev)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS shares_by_artifact ON shares(artifactId);
+CREATE TABLE IF NOT EXISTS link_previews (
+  shareId TEXT PRIMARY KEY REFERENCES shares(id) ON DELETE CASCADE,
+  rev INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  image TEXT NOT NULL
+) STRICT;
+CREATE TRIGGER IF NOT EXISTS clear_link_preview AFTER UPDATE OF rev, passwordHash ON shares
+BEGIN
+  DELETE FROM link_previews WHERE shareId=NEW.id AND (rev<>NEW.rev OR NEW.passwordHash IS NOT NULL);
+END;
 CREATE TABLE IF NOT EXISTS response_rounds (
   shareId TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
   rev INTEGER NOT NULL,

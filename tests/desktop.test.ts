@@ -65,6 +65,11 @@ test('desktop requires its private window and never serves local grants or HTTP 
   assert.equal((await post('/api/desktop/start', { ...headers, origin: 'null' })).status, 403);
   assert.equal((await post('/api/desktop/start', { authorization: headers.authorization })).status, 403);
   assert.equal((await post('/api/desktop/start', headers)).status, 200);
+  const preview = '/s/' + randomUUID();
+  for (const path of [preview, preview + '/cover.jpg']) {
+    assert.equal((await fetch(origin + path)).status, 401);
+    assert.equal((await fetch(origin + path, { headers })).status, 404);
+  }
   for (const path of [
     '/mcp',
     '/api/view',

@@ -1,3 +1,5 @@
+import { captureCover, jpegCover } from './cover.js';
+
 // The frame has an opaque origin even if a user opens this route directly.
 export const framePolicy = [
   'sandbox allow-scripts',
@@ -12,12 +14,12 @@ export const framePolicy = [
   "frame-ancestors 'self'",
 ].join('; ');
 
-function bootstrap() {
+function bootstrap(capture: typeof captureCover, encode: typeof jpegCover) {
   const channel = new MessageChannel();
   channel.port1.onmessage = ({
     data,
   }: {
-    data: { capabilities: boolean; entry: string; files: Record<string, string> };
+    data: { cover?: boolean; capabilities: boolean; entry: string; files: Record<string, string> };
   }) => {
     const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
     let serial = 0;
@@ -98,6 +100,7 @@ function bootstrap() {
           return file && !file.endsWith('.css') ? 'url("' + asset(url, sheet) + '")' : original;
         });
       }
+      if (data.cover) return 'data:' + type + ';charset=utf-8,' + encodeURIComponent(value);
       return URL.createObjectURL(new Blob([value], { type }));
     }
     window.fetch = async (input, init) => {
@@ -118,9 +121,28 @@ function bootstrap() {
     }
     for (const el of doc.querySelectorAll('base, meta[http-equiv]')) el.remove();
     document.open();
+    if (data.cover) {
+      window.addEventListener(
+        'load',
+        () => {
+          setTimeout(async () => {
+            const cover = await capture(document.documentElement, encode).catch(() => '');
+            channel.port1.postMessage({ cover });
+          }, 250);
+        },
+        { once: true },
+      );
+    }
     document.write('<!doctype html>' + doc.documentElement.outerHTML);
     document.close();
   };
   window.parent.postMessage('uts-frame-ready', '*', [channel.port2]);
 }
-export const frame = '<!doctype html><meta charset="utf-8"><script>(' + bootstrap.toString() + ')()</script>';
+export const frame =
+  '<!doctype html><meta charset="utf-8"><script>(' +
+  bootstrap.toString() +
+  ')(' +
+  captureCover.toString() +
+  ',' +
+  jpegCover.toString() +
+  ')</script>';
